@@ -16,10 +16,10 @@ from pyspark.sql import Window
 if __name__ == "__main__":
     spark = SparkSession.builder. \
         appName("dws_city_travel_quarter"). \
-        master("yarn"). \
+        master("local[2]"). \
         enableHiveSupport(). \
-        config("spark.hadoop.hive.metastore.uris", "thrift://node1:9083"). \
-        config("spark.sql.warehouse.dir", "/user/hive/warehouse"). \
+        config("spark.hadoop.hive.metastore.uris", "thrift://hive-metastore:9083"). \
+        config("spark.sql.warehouse.dir", "hdfs://namenode:8020/warehouse"). \
         getOrCreate()
 
 #1. 关联表 取出城市字段

@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+.env
+*.log
+/tmp/
+faiss_index/
+poi_index/
+data/

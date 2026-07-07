@@ -8,15 +8,15 @@ from pyspark.sql import SparkSession
 if __name__ == "__main__":
     spark = SparkSession.builder.\
         appName("ods_load_from_hdfs").\
+        master("local[2]").\
         enableHiveSupport().\
-        master("yarn"). \
-        config("spark.hadoop.hive.metastore.uris", "thrift://node1:9083").\
-        config("spark.sql.warehouse.dir", "/user/hive/warehouse").\
-        config("spark.yarn.jars", "hdfs://node1/spark/jars/*.jar"). \
+        config("spark.hadoop.hive.metastore.uris", "thrift://hive-metastore:9083").\
+        config("spark.sql.warehouse.dir", "hdfs://namenode:8020/warehouse").\
         getOrCreate()
+    print(f"SparkSession started successfully")
 
-    poi_path = "hdfs://node1/travel/ods/source/POIs_V2.csv"
-    user_path = "hdfs://node1/travel/ods/source/Visit_Sequences_V2.csv"
+    poi_path = "hdfs://namenode:8020/travel/ods/source/POIs_V2.csv"
+    user_path = "hdfs://namenode:8020/travel/ods/source/Visit_Sequences_V2.csv"
 
 #1. POI维度表
     df_poi = spark.read.csv(poi_path, header=True, encoding="utf-8").\

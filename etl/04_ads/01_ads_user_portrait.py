@@ -16,10 +16,10 @@ from datetime import datetime
 if __name__ == "__main__":
     spark = SparkSession.builder.\
         appName("ads_user_portrait").\
-        master("yarn").\
+        master("local[2]").\
         enableHiveSupport(). \
-        config("spark.hadoop.hive.metastore.uris", "thrift://node1:9083"). \
-        config("spark.sql.warehouse.dir", "/user/hive/warehouse"). \
+        config("spark.hadoop.hive.metastore.uris", "thrift://hive-metastore:9083"). \
+        config("spark.sql.warehouse.dir", "hdfs://namenode:8020/warehouse"). \
         getOrCreate()
 
 #1. 导入数据
