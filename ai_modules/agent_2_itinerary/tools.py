@@ -103,7 +103,10 @@ def search_pois(city: str, categories: str = "") -> str:
         top = results[:15]
         lines = []
         for i, p in enumerate(top):
-            lines.append(f"{i+1}. {p['name']} ({p['category']}) ★{p['score']:.2f} | "
+            lat = p.get("latitude")
+            lng = p.get("longitude")
+            coord = f"({lat},{lng})" if lat is not None and lng is not None else "(无坐标)"
+            lines.append(f"{i+1}. {p['name']} {coord} ({p['category']}) ★{p['score']:.2f} | "
                         f"历史访问:{int(p.get('hist_total',0)):,} | 环比:{p.get('growth_pct',0)}% | "
                         f"上升:{p.get('is_hot_rising','?')}")
         return "\n".join(lines)
@@ -165,3 +168,34 @@ def verify_itinerary(itinerary_text: str, poi_names: str,
 
 
 ITINERARY_TOOLS = [search_pois, calc_distance, verify_itinerary]
+
+
+def parse_pois_for_cluster(pois_text: str) -> list:
+    """从 search_pois 文本中提取含坐标的结构化数据, 用于距离聚类"""
+    results = []
+    for line in pois_text.split("\n"):
+        line = line.strip()
+        if not line or not line[0].isdigit():
+            continue
+        # "1. 故宫博物院 (39.9,116.4) (历史人文古迹) ★0.85 | ..."
+        idx = line.find(". ")
+        if idx < 0:
+            continue
+        rest = line[idx + 2:]
+        # 提取坐标
+        coord_match = rest.find("(")
+        coord_end = rest.find(") ")
+        if coord_match >= 0 and coord_end > coord_match:
+            coord_str = rest[coord_match + 1:coord_end]
+            try:
+                parts = coord_str.split(",")
+                lat = float(parts[0])
+                lng = float(parts[1])
+            except (ValueError, IndexError):
+                lat, lng = None, None
+        else:
+            lat, lng = None, None
+        # 提取名称
+        name = rest[:coord_match].strip() if coord_match > 0 else rest.split(" (")[0].strip()
+        results.append({"name": name, "latitude": lat, "longitude": lng})
+    return results

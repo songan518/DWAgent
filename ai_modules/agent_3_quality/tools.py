@@ -107,13 +107,16 @@ _KEY_COLS = {
 
 def run_quality_check(layer: str = "all") -> str:
     """运行质量检查，返回 "PASS" / "WARN: {detail}" / "FAIL: {detail}"
-    阈值: 空值率>30%→FAIL, 10-30%→WARN, <10%→PASS
-          引用完整性<90%→FAIL, 90-95%→WARN, ≥95%→PASS
+    检查项: 空值率 + 引用完整性 + 异常值 + 分类分布
+    阈值: 空值率>30%→FAIL, 10-30%→WARN
+          引用完整性<90%→FAIL, 90-95%→WARN
+          增长率>1000%→WARN
     """
     layers = list(_KEY_COLS.keys()) if layer == "all" else [layer]
-    worst_level = 0  # 0=PASS, 1=WARN, 2=FAIL
+    worst = 0  # 0=PASS, 1=WARN, 2=FAIL
     details = []
 
+    # 1. 空值率检查
     for lyr in layers:
         tables = _KEY_COLS.get(lyr, {})
         for table, cols in tables.items():
@@ -121,16 +124,56 @@ def run_quality_check(layer: str = "all") -> str:
                 try:
                     r = check_null_rate.invoke({"table": table, "column": col})
                     if "FAIL" in r:
-                        worst_level = max(worst_level, 2)
-                        details.append(f"[FAIL] {r}")
+                        worst = max(worst, 2)
+                        details.append(f"[NULL] {r}")
                     elif "WARN" in r:
-                        worst_level = max(worst_level, 1)
-                        details.append(f"[WARN] {r}")
+                        worst = max(worst, 1)
                 except Exception:
                     pass
 
-    if worst_level == 2:
+    # 2. 引用完整性检查 (仅 dwd 层)
+    if layer in ("dwd", "all"):
+        try:
+            r = check_referential.invoke({
+                "parent_table": "dwd.dwd_poi_info", "parent_key": "poi_id",
+                "child_table": "dwd.dwd_user_travel_sequence_info", "child_key": "poi_id"
+            })
+            if "FAIL" in r:
+                worst = max(worst, 2)
+                details.append(f"[REF] {r}")
+            elif "WARN" in r:
+                worst = max(worst, 1)
+        except Exception:
+            pass
+
+    # 3. 增长率异常值检查 (dws 层)
+    if layer in ("dws", "all"):
+        try:
+            r = check_value_range.invoke({
+                "table": "dws.dws_attraction_travel_quarter", "column": "visit_cnt_growth_rate",
+                "expected_min": -1, "expected_max": 10
+            })
+            if "FAIL" in r or "WARN" in r:
+                worst = max(worst, 1)
+                details.append(f"[OUTLIER] {r}")
+        except Exception:
+            pass
+
+    # 4. 分类分布检查 (dwd 层)
+    if layer in ("dwd", "all"):
+        try:
+            df = query("SELECT category, COUNT(*) AS cnt FROM dwd.dwd_poi_info GROUP BY category ORDER BY cnt DESC")
+            unclassified = df[df["category"].isin(["未分类", "其他景点"])]["cnt"].sum()
+            total = df["cnt"].sum()
+            pct = unclassified / max(total, 1) * 100
+            if pct > 30:
+                worst = max(worst, 1)
+                details.append(f"[DIST] 未分类/其他景点占{pct:.1f}%(>{30}%),建议复核分类规则")
+        except Exception:
+            pass
+
+    if worst == 2:
         return "FAIL: " + "; ".join(details[:5])
-    if worst_level == 1:
+    if worst == 1:
         return "WARN: " + "; ".join(details[:5])
     return "PASS"

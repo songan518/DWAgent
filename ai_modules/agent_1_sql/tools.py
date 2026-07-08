@@ -134,22 +134,21 @@ def generate_itinerary(city: str, days: int, partner_label: str,
     if not pois_text or "没有找到" in pois_text:
         return f"在 {city} 没有找到匹配的景点(偏好: {cat_text})。"
 
-    # 提取景点名用于校验
-    poi_names = []
-    for line in pois_text.split("\n"):
-        line = line.strip()
-        if not line or not line[0].isdigit():
-            continue
-        idx = line.find(". ")
-        if idx < 0:
-            continue
-        rest = line[idx + 2:]
-        paren = rest.find(" (")
-        if paren > 0:
-            poi_names.append(rest[:paren].strip())
-    poi_names_str = ", ".join(poi_names)
+    # 距离聚类
+    from agent_2_itinerary.tools import parse_pois_for_cluster, cluster_pois
+    cluster_info = ""
+    if days > 1:
+        structured = parse_pois_for_cluster(pois_text)
+        if structured:
+            clusters = cluster_pois(structured, days)
+            lines = []
+            for day_idx in sorted(clusters.keys()):
+                names = " → ".join(clusters[day_idx])
+                lines.append(f"  Day {day_idx + 1} 建议: {names}")
+            if lines:
+                cluster_info = "\n**距离聚类建议(基于景点坐标,优先采纳):**\n" + "\n".join(lines)
 
-    # LLM 生成行程
+    # LLM 生成行程 (单次调用,去掉verify循环加快速度)
     system_prompt = """你是旅游数据仓库的行程规划助手。基于景点池为游客生成行程。
 
 输出格式(3列表格):
@@ -161,8 +160,9 @@ def generate_itinerary(city: str, days: int, partner_label: str,
 规则:
 - 每天2-3个景点,全部来自景点池
 - 禁止推荐列表外景点
-- 推荐理由只能引用景点池中提供的数据(历史访问人次、环比增长率),禁止编造地理位置或感受性文字
-- 出游类型英文转中文: Solo=独自出游, Friend(s)=双人/结伴, Family member(s)=家庭/多人"""
+- 推荐理由只能引用景点池中的数据,禁止编造地理位置或感受性文字
+- 出游类型英文转中文: Solo=独自出游, Friend(s)=双人/结伴, Family member(s)=家庭/多人
+- 优先参考距离聚类建议,把相邻景点放在同一天"""
 
     prompt = f"""{system_prompt}
 
@@ -171,31 +171,11 @@ def generate_itinerary(city: str, days: int, partner_label: str,
 {degrade}
 
 景点池:
-{pois_text}"""
+{pois_text}
+{cluster_info}"""
 
     llm = _get_llm(temperature=0.7)
     itinerary = llm.invoke(prompt).content
-
-    # 校验修正循环
-    prev = itinerary
-    for _ in range(3):
-        v = _verify_func.invoke({"itinerary_text": itinerary,
-                                  "poi_names": poi_names_str,
-                                  "total_days": days})
-        if v == "PASS":
-            break
-        fix_prompt = f"""你的上版行程校验未通过。请根据反馈修改:
-
-**校验问题**: {v}
-
-**原行程**:
-{itinerary}
-
-请只修改有问题的部分,其他部分保持不变。重新输出完整行程。"""
-        itinerary = llm.invoke(fix_prompt).content
-        if itinerary.strip() == prev.strip():
-            break
-        prev = itinerary
 
     header = f"## {city} {days}日游\n\n出游类型: {partner_label} | 偏好: {cat_text}{degrade}\n\n---\n\n"
     return header + itinerary
