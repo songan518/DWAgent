@@ -24,7 +24,7 @@ class AgentState(TypedDict):
     messages: Annotated[list, add_messages]
     user_question: str
     iteration: int
-    has_query: bool
+    has_data: bool       # 是否已获取过数据(含搜索/查询)
     next_action: str
 
 
@@ -79,6 +79,9 @@ def node_agent(state: AgentState) -> AgentState:
     # 检查是否有 tool_calls
     if hasattr(resp, "tool_calls") and resp.tool_calls:
         state["next_action"] = "act"
+    elif state.get("has_data"):
+        # 已有数据但没有新工具调用 → 该回答了
+        state["next_action"] = "answer"
     else:
         state["next_action"] = "reflect"
     return state
@@ -107,8 +110,8 @@ def node_act(state: AgentState) -> AgentState:
                 except Exception as e:
                     result = f"工具执行错误: {str(e)[:300]}"
                 results.append(ToolMessage(content=str(result), tool_call_id=tool_id, name=tool_name))
-                if tool_name == "run_query":
-                    state["has_query"] = True
+                if tool_name in ("run_query", "search_pois", "generate_itinerary", "explore_table"):
+                    state["has_data"] = True
                 break
         else:
             results.append(ToolMessage(content=f"未知工具: {tool_name}", tool_call_id=tool_id, name=tool_name))
@@ -128,8 +131,8 @@ def node_reflect(state: AgentState) -> AgentState:
         state["next_action"] = "answer"
         return state
 
-    # 如果还没跑过 run_query，强制继续
-    if not has_q and i < MAX_ITERATIONS - 1:
+    # 如果还没获取过数据，强制继续
+    if not state.get("has_data") and i < MAX_ITERATIONS - 1:
         state["next_action"] = "agent"
         return state
 
@@ -202,10 +205,8 @@ class SQLAgent:
         self.graph = get_graph()
 
     def query(self, question: str, thread_id: str = "default") -> dict:
-        state = {"user_question": question, "iteration": 0, "has_query": False,
+        state = {"user_question": question, "iteration": 0, "has_data": False,
                  "next_action": "agent", "messages": [HumanMessage(content=question)]}
-        try:
-            result = self.graph.invoke(state, config={"configurable": {"thread_id": thread_id}})
             for msg in reversed(result.get("messages", [])):
                 if isinstance(msg, AIMessage) and msg.content and not msg.tool_calls:
                     return {"answer": msg.content}
@@ -218,7 +219,7 @@ class SQLAgent:
             return {"answer": f"Agent 异常: {str(e)[:500]}"}
 
     def query_stream(self, question: str, thread_id: str = "default"):
-        state = {"user_question": question, "iteration": 0, "has_query": False,
+        state = {"user_question": question, "iteration": 0, "has_data": False,
                  "next_action": "agent", "messages": [HumanMessage(content=question)]}
 
         yield "⏳ 正在分析问题（约需 2 分钟）..."
