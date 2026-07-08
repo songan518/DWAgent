@@ -15,8 +15,8 @@ footer { display: none !important; }
 .chatbot, .chatbot > div, .chatbot .messages, .chatbot .bubble-wrap { overflow-y: auto !important; }
 """
 
-from agent_1_sql.sql_react_agent import get_agent as get_sql_agent
-from agent_2_itinerary.itinerary_react_agent import (
+from agent_1_sql.agent import get_agent as get_sql_agent
+from agent_2_itinerary.workflow import (
     get_agent as get_itinerary_agent,
     PARTNER_LABELS,
     PARTNER_SUB,
