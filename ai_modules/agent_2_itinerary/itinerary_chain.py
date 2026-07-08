@@ -184,8 +184,12 @@ class ItineraryAgent:
             loc_str = f"📍 ({lat}, {lng})" if lat is not None and lng is not None else ""
             growth_sign = f"+{growth}%" if growth > 0 else f"{growth}%"
             hot_icon = "✅" if hot == "是" else ("📉" if hot == "否" else "⚪")
+            try:
+                vc = int(visit_cnt)
+            except (ValueError, TypeError):
+                vc = 0
             line = (f"{i + 1}. {name} ({cat}) {loc_str}\n"
-                    f"   📊 访问人次: {int(visit_cnt):,} | 环比增长: {growth_sign} | "
+                    f"   📊 访问人次: {vc:,} | 环比增长: {growth_sign} | "
                     f"热度上升: {hot_icon} | 出游分布: {partner_str}")
             poi_lines.append(line)
         poi_list = "\n\n".join(poi_lines)
@@ -202,36 +206,28 @@ class ItineraryAgent:
         # 英文 → 中文映射表
         partner_label_map = "Solo=独自出游, Friend(s)=双人/结伴, Family member(s)=家庭/多人"
 
-        prompt = f"""你是旅游数据仓库的行程助手。你的任务是基于**提供给你的景点列表**生成行程，绝对不能编造景点。
+        prompt = f"""你是旅游数据仓库的行程助手。请基于下方的景点列表为游客生成{cat_text}主题的{days}日行程。
 
-出游类型: {partner_label}
-{sub_context}
-景点偏好: {cat_text}
-天数: {days}天
-目的地: {city}
+⚠️ 关键约束（违反视为无效）:
+1. 只能从下方"景点列表"中选景点。如果某著名景点不在列表中，说明数仓中暂无该景点数据，跳过即可
+2. 禁止使用"未列出"、"不在列表中但"、"值得一去"、"建议去"列表外景点
+3. 输出必须严格使用以下 4 列表格格式，不允许其他格式
+4. 出游分布英文转中文: {partner_label_map}
 
-**可选择的景点（仅限此列表，严禁推荐列表外的任何景点）:**
-{poi_list}
-{cluster_info}
-
-规则:
-1. 每天推荐 2-3 个景点，全部从上面的列表中选取
-2. **禁止推荐列表外的景点，禁止使用"未列出但推荐"这类表述**
-3. {sub_context}，请据此调整推荐的语气和侧重点
-4. 出游分布中的英文需转换为中文: {partner_label_map}
-5. Markdown 格式输出
-
-输出格式（4列表格）:
-## Day 1: 主题
+输出格式（唯一格式，不得添加额外文字）:
+## Day N: 主题
 | 景点 | 类型 | 景点简介 | 推荐理由 |
 |------|------|----------|----------|
-| 故宫 | 历史人文古迹 | 明清两代皇家宫殿群，世界最大的宫殿建筑群之一 | 本季度访问12,345人次，环比增长+35%，热度持续上升；以家庭出游为主 |
+| 【景点名】| 【类型】| 【客观简介】| 【引用📊数据，如: 访问X人次，环比+Y%，出游类型以Z为主】|
 
-各列说明:
-- **景点**: 景点名称（必须来自列表）
-- **类型**: 景点分类（必须来自列表）
-- **景点简介**: 基于景点名、类型写一两句客观描述，让游客了解这个景点是什么
-- **推荐理由**: 必须引用提供的数仓数据来论证！格式如"本季度访问X人次，环比增长+35%，热度持续上升"。将英文出游类型转为中文展示
+每天 2-3 个景点。景点和类型必须与列表完全一致。景点简介基于景点名写客观介绍。推荐理由必须用景点数据中提供的数字来论证。
+
+出游类型: {partner_label} | {sub_context}
+目的地: {city} | 天数: {days}天
+
+景点列表（每个景点附数仓数据）:
+{poi_list}
+{cluster_info}
 """
 
         resp = self.llm.invoke(prompt)
