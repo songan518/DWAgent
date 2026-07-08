@@ -165,6 +165,8 @@ Spark SQL 语法注意：
         return sql
 
     def _extract_sql(self, text: str) -> str:
+        if not text:
+            return ""
         m = re.search(r"```(?:sql)?\s*\n?(SELECT[^`]+)```", text, re.IGNORECASE | re.DOTALL)
         if m:
             return m.group(1).strip()

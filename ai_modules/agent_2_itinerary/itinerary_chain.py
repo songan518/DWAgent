@@ -31,11 +31,20 @@ CATEGORY_TYPES = [
     "主题游乐", "都市休闲", "乡村生态", "都市地标",
 ]
 
-ALL_CITIES = [
-    "北京市", "上海市", "广州市", "深圳市", "杭州市", "南京市", "成都市",
-    "重庆市", "武汉市", "西安市", "苏州市", "厦门市", "三亚市",
-    "大理白族自治州", "丽江市", "桂林市", "昆明市", "长沙市", "青岛市", "天津市",
-]
+# 启动时从数仓动态加载城市列表（失败时回退到硬编码）
+def _load_cities():
+    try:
+        df = query("SELECT DISTINCT city FROM dwd.dwd_poi_info ORDER BY city")
+        cities = df["city"].dropna().tolist()
+        if cities:
+            return cities
+    except Exception:
+        pass
+    return ["北京市", "上海市", "广州市", "深圳市", "杭州市", "南京市", "成都市",
+            "重庆市", "武汉市", "西安市", "苏州市", "厦门市", "三亚市",
+            "大理白族自治州", "丽江市", "桂林市", "昆明市", "长沙市", "青岛市", "天津市"]
+
+ALL_CITIES = _load_cities()
 
 
 class ItineraryAgent:
@@ -82,8 +91,7 @@ class ItineraryAgent:
                    p.latitude, p.longitude,
                    COALESCE(MAX(h.visit_total_cnt), 0) AS visit_total_cnt,
                    ROUND(COALESCE(MAX(h.visit_cnt_growth_rate), 0) * 100, 1) AS growth_pct,
-                   COALESCE(MAX(h.is_hot_rising), '无上期数据') AS is_hot_rising,
-                   CAST(COALESCE(MAX(h.partner_map), MAP()) AS STRING) AS partner_map_str
+                   COALESCE(MAX(h.is_hot_rising), '无上期数据') AS is_hot_rising
             FROM dwd.dwd_poi_info p
             LEFT JOIN dws.dws_attraction_travel_quarter h
               ON p.poi_id = h.poi_id
@@ -179,7 +187,6 @@ class ItineraryAgent:
             visit_cnt = p.get("visit_total_cnt", 0)
             growth = p.get("growth_pct", 0)
             hot = p.get("is_hot_rising", "无上期数据")
-            partner_str = self._parse_partner_map(p.get("partner_map_str", ""))
 
             loc_str = f"📍 ({lat}, {lng})" if lat is not None and lng is not None else ""
             growth_sign = f"+{growth}%" if growth > 0 else f"{growth}%"
@@ -190,7 +197,7 @@ class ItineraryAgent:
                 vc = 0
             line = (f"{i + 1}. {name} ({cat}) {loc_str}\n"
                     f"   📊 访问人次: {vc:,} | 环比增长: {growth_sign} | "
-                    f"热度上升: {hot_icon} | 出游分布: {partner_str}")
+                    f"热度上升: {hot_icon}")
             poi_lines.append(line)
         poi_list = "\n\n".join(poi_lines)
 
@@ -203,24 +210,26 @@ class ItineraryAgent:
                 names = " → ".join(clusters[day_idx])
                 cluster_info += f"  Day {day_idx + 1} 建议: {names}\n"
 
-        # 英文 → 中文映射表
-        partner_label_map = "Solo=独自出游, Friend(s)=双人/结伴, Family member(s)=家庭/多人"
-
-        prompt = f"""你是旅游数据仓库的行程助手。请基于下方的景点列表为游客生成{cat_text}主题的{days}日行程。
+        prompt = f"""你是旅游数据仓库的行程助手。请基于下方的景点列表为游客生成{days}日行程。
 
 ⚠️ 关键约束（违反视为无效）:
 1. 只能从下方"景点列表"中选景点。如果某著名景点不在列表中，说明数仓中暂无该景点数据，跳过即可
-2. 禁止使用"未列出"、"不在列表中但"、"值得一去"、"建议去"列表外景点
+2. 禁止使用"未列出"、"不在列表中但"、"值得一去"、"建议去"等变相推荐列表外景点
 3. 输出必须严格使用以下 4 列表格格式，不允许其他格式
-4. 出游分布英文转中文: {partner_label_map}
+
+数据来源说明（推荐理由中引用数据时使用这些表名）:
+- 📊 访问人次 → 来自 dws.dws_attraction_travel_quarter 表的 visit_total_cnt 字段
+- 📈 环比增长 → 来自 dws.dws_attraction_travel_quarter 表的 visit_cnt_growth_rate 字段
+- 🔥 热度上升 → 来自 dws.dws_attraction_travel_quarter 表的 is_hot_rising 字段
+- 🏷 景点分类 → 来自 dwd.dwd_poi_info 表的 category 字段
 
 输出格式（唯一格式，不得添加额外文字）:
 ## Day N: 主题
 | 景点 | 类型 | 景点简介 | 推荐理由 |
 |------|------|----------|----------|
-| 【景点名】| 【类型】| 【客观简介】| 【引用📊数据，如: 访问X人次，环比+Y%，出游类型以Z为主】|
+| 【景点名】| 【类型】| 【客观简介】| 【引用📊数据，如: 本季度访问X人次(dws表)，环比+Y%，被评为热度上升景点】|
 
-每天 2-3 个景点。景点和类型必须与列表完全一致。景点简介基于景点名写客观介绍。推荐理由必须用景点数据中提供的数字来论证。
+每天 2-3 个景点。景点和类型必须与列表完全一致。推荐理由要用上面的📊数据来论证。
 
 出游类型: {partner_label} | {sub_context}
 目的地: {city} | 天数: {days}天

@@ -62,15 +62,15 @@ def _query_via_docker(sql: str) -> pd.DataFrame:
     result = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
     if result.returncode != 0:
         # Extract meaningful error
-        stderr_lines = result.stderr.split("\n")
+        stderr_lines = (result.stderr or "").split("\n")
         error_lines = [l for l in stderr_lines
                        if "WARN" not in l and "INFO" not in l
                        and "Setting default" not in l and "NativeCodeLoader" not in l]
-        error_msg = "\n".join(error_lines[-5:]) if error_lines else result.stderr
+        error_msg = "\n".join(error_lines[-5:]) if error_lines else (result.stderr or "")
         raise RuntimeError(f"Docker query failed: {error_msg[:500]}")
 
     # Parse CSV output (filter Spark log lines)
-    lines = result.stdout.strip().split("\n")
+    lines = (result.stdout or "").strip().split("\n")
     csv_lines = [l for l in lines
                  if not l.startswith("26/")
                  and "WARN" not in l
