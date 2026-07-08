@@ -125,7 +125,7 @@ def create_app():
         # Tab 2: 路线推荐
         # ========================
         with gr.Tab("路线推荐"):
-            gr.Markdown("选择偏好，AI 为你推荐景点。基于景点分类和热度排序，未考虑实际距离。")
+            gr.Markdown("选择偏好，AI 为你推荐景点。基于综合评分（历史热度 + 环比增长）排序，结合景点间距离聚类规划每日路线。")
 
             with gr.Row():
                 city_dd = gr.Dropdown(choices=ALL_CITIES, label="目的地城市（可输入搜索）", value="北京市",
