@@ -120,7 +120,7 @@ def calc_distance(lat1: float, lng1: float, lat2: float, lng2: float) -> str:
 @tool
 def verify_itinerary(itinerary_text: str, poi_names: str,
                      total_days: int = 1) -> str:
-    """校验行程。3项检查: 1)违规推荐 2)数据引用 3)距离合理性。
+    """校验行程。检查: 1)违规推荐 2)数据引用(历史+环比)。
     poi_names: 逗号分隔的允许景点名列表。"""
     allowed = set(n.strip() for n in poi_names.split(",") if n.strip())
     found = []
@@ -145,12 +145,12 @@ def verify_itinerary(itinerary_text: str, poi_names: str,
     if violations:
         issues.append(f"违规推荐: {len(violations)}处列表外推荐")
 
-    # 检查2: 数据引用
+    # 检查2: 数据引用 (3列表格: 景点|类型|推荐理由)
     reason_parts = []
     for line in table_lines:
         parts = line.split("|")
-        if len(parts) >= 5:
-            reason_parts.append(parts[4])
+        if len(parts) >= 4:
+            reason_parts.append(parts[3])  # 推荐理由是第4个字段
     all_reasons = " ".join(reason_parts)
     if "历史" not in all_reasons and "环比" not in all_reasons:
         issues.append("数据引用缺失: 需包含历史总访问和环比增长率")
