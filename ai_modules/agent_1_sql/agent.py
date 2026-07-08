@@ -211,42 +211,19 @@ class SQLAgent:
         state = {"user_question": question, "iteration": 0, "has_query": False,
                  "next_action": "agent", "messages": [HumanMessage(content=question)]}
 
-        yield "⏳ 正在分析问题..."
+        yield "⏳ 正在分析问题（约需 2 分钟）..."
 
-        thinking = []
-        step = 0
         final_answer = ""
         for chunk in self.graph.stream(state, config={"configurable": {"thread_id": thread_id}},
                                         stream_mode="updates"):
             for node_name, output in chunk.items():
-                msgs = output.get("messages", [])
-                for m in msgs:
-                    if not hasattr(m, "content") or not m.content:
-                        continue
-                    c = str(m.content)
-                    if node_name == "agent":
-                        if hasattr(m, "tool_calls") and m.tool_calls:
-                            for tc in m.tool_calls:
-                                args_str = json.dumps(tc.get("args", {}), ensure_ascii=False)
-                                tool_info = f"🔧 {tc.get('name', '?')}: {args_str}"
-                                thinking.append(tool_info)
-                                step += 1
-                                yield f"⏳ 步骤{step}: {tc.get('name', '?')}..."
-                    elif node_name == "act":
-                        short = c[:300] + ("..." if len(c) > 300 else "")
-                        thinking.append(f"   ↳ {short}")
-                    elif node_name == "answer":
-                        final_answer = c
+                if node_name == "answer":
+                    msgs = output.get("messages", [])
+                    for m in msgs:
+                        if hasattr(m, "content") and m.content:
+                            final_answer = str(m.content)
 
-        # 拼装最终输出: 思考过程 + 结果
-        if thinking:
-            think_section = "--- 思考过程 ---\n" + "\n".join(thinking)
-            yield think_section
-
-        if final_answer:
-            yield f"--- 结果 ---\n\n{final_answer}"
-        else:
-            yield "(Agent 未生成最终回答)"
+        yield final_answer or "(Agent 未生成最终回答)"
 
 
 _agent = None
