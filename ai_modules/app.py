@@ -123,7 +123,8 @@ def create_app():
             gr.Markdown("选择偏好，AI 为你推荐景点。基于景点分类和热度排序，未考虑实际距离。")
 
             with gr.Row():
-                city_dd = gr.Dropdown(choices=ALL_CITIES, label="目的地城市", value="北京市")
+                city_dd = gr.Dropdown(choices=ALL_CITIES, label="目的地城市（可输入搜索）", value="北京市",
+                                      filterable=True, allow_custom_value=True)
                 days_sl = gr.Slider(1, 7, value=3, step=1, label="天数")
 
             with gr.Row():
