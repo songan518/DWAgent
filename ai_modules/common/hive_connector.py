@@ -59,7 +59,7 @@ def _query_via_docker(sql: str) -> pd.DataFrame:
         f"export PYSPARK_SUBMIT_ARGS='--master local[2] pyspark-shell' && "
         f"python /opt/hive_query_runner.py \"$(echo {sql_b64} | base64 -d)\""
     ]
-    result = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+    result = subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8', timeout=120)
     if result.returncode != 0:
         # Extract meaningful error
         stderr_lines = (result.stderr or "").split("\n")
