@@ -60,10 +60,14 @@ def chat_handler(message, history):
     result = agent.query(message)
     answer = result.get("answer", "") or ""
     steps = result.get("steps", 0)
+    trace = result.get("trace", "")
     if not answer:
         return "Agent 未返回结果，请重试"
-    footer = f"\n\n---\n*🔄 Agent 执行了 {steps} 步操作（探查表→写SQL→执行→分析）*"
-    return answer + footer
+    out = ""
+    if trace:
+        out += f"<details><summary>🔍 Agent 思考过程（{steps} 步）</summary>\n\n{trace}\n\n</details>\n\n"
+    out += answer
+    return out
 
 
 # ─── Tab 2: 路线推荐 ────────────────────────────────────────────

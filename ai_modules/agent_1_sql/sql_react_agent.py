@@ -64,21 +64,35 @@ class SQLReactAgent:
         )
 
     def query(self, question: str) -> dict:
-        """执行用户问题，返回 {'answer': str, 'steps': int}"""
+        """执行用户问题，返回 {'answer': str, 'steps': int, 'trace': str}"""
         result = self._agent.invoke({
             "messages": [{"role": "user", "content": question}]
         })
-        # 提取最终回答
+        # 提取所有消息：思考过程 + 工具调用 + 最终回答
         messages = result.get("messages", [])
         final_msg = ""
         tool_calls = 0
+        trace_parts = []
         for msg in messages:
-            if hasattr(msg, "type"):
-                if msg.type == "tool":
-                    tool_calls += 1
-                elif msg.type == "ai" and hasattr(msg, "content"):
-                    final_msg = msg.content
-        return {"answer": final_msg, "steps": tool_calls}
+            if not hasattr(msg, "type"):
+                continue
+            if msg.type == "ai" and hasattr(msg, "content") and msg.content:
+                content = msg.content.strip()
+                if content:
+                    # 如果 AI 消息包含 tool_calls，那是思考+调用决策；纯文本是最终回答
+                    has_tool_calls = hasattr(msg, "tool_calls") and msg.tool_calls
+                    if has_tool_calls:
+                        trace_parts.append(f"**思考:** {content[:300]}")
+                    else:
+                        # 可能是中间推理或最终回答，取最后一个作为最终回答
+                        final_msg = content
+            elif msg.type == "tool":
+                tool_calls += 1
+                tool_name = getattr(msg, "name", "unknown")
+                tool_input = str(getattr(msg, "content", ""))[:500]
+                trace_parts.append(f"**🔧 {tool_name}:**\n```\n{tool_input}\n```")
+        trace = "\n\n".join(trace_parts)
+        return {"answer": final_msg, "steps": tool_calls, "trace": trace}
 
 
 _agent = None
