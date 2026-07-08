@@ -75,7 +75,9 @@ def _query_via_docker(sql: str) -> pd.DataFrame:
                  if not l.startswith("26/")
                  and "WARN" not in l
                  and "Setting default" not in l
-                 and "NativeCodeLoader" not in l]
+                 and "NativeCodeLoader" not in l
+                 and "setLogLevel" not in l
+                 and "To adjust logging" not in l]
     csv_text = "\n".join(csv_lines)
     if not csv_text.strip():
         return pd.DataFrame()
