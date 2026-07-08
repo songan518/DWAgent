@@ -13,7 +13,16 @@ CSS = """
 .gradio-container { max-width: 100% !important; width: 100% !important; margin: 0 !important; padding: 10px 30px !important; }
 footer { display: none !important; }
 .contain { max-width: 100% !important; }
+/* 标题放大 */
+h1 { font-size: 2.2em !important; text-align: center !important; margin-bottom: 0.3em !important; }
+/* Tab 标签放大 */
+.tab-nav button { font-size: 1.3em !important; flex: 1 !important; text-align: center !important; }
+/* 聊天框 */
 .chatbot, .chatbot > div, .chatbot .messages, .chatbot .bubble-wrap { overflow-y: auto !important; min-height: 600px !important; }
+/* 示例按钮 */
+.example { font-size: 1.05em !important; padding: 10px 14px !important; }
+/* 输入框 placeholder 始终可见 */
+input::placeholder { opacity: 0.7 !important; }
 """
 
 from agent_1_sql.agent import get_agent as get_sql_agent
@@ -45,12 +54,9 @@ def init_agents():
 # ─── Tab 1: AI 查数 ────────────────────────────────────────────
 
 SQL_EXAMPLES = [
-    "2021年Q3热度上升最快的5个景点是哪些？",
-    "2021年哪些景点类型最受欢迎？",
-    "2021年各季度排名第一的城市是哪个？",
-    "北京市有哪些文化场馆类的景点？",
-    "三亚市2021年各季度访问人次是多少？",
-    "哪些城市的景点数量最多？",
+    ["2021年Q3热度上升最快的5个景点是哪些？", "2021年哪些景点类型最受欢迎？"],
+    ["2021年各季度排名第一的城市是哪个？",     "北京市有哪些文化场馆类的景点？"],
+    ["三亚市2021年各季度访问人次是多少？",      "哪些城市的景点数量最多？"],
 ]
 
 
@@ -106,7 +112,7 @@ def create_app():
                 fn=chat_handler,
                 chatbot=gr.Chatbot(height=750),
                 textbox=gr.Textbox(
-                    placeholder="例如：2021年Q3热度上升最快的5个景点是哪些？",
+                    placeholder="在此输入问题...",
                     container=False,
                 ),
                 examples=SQL_EXAMPLES,
