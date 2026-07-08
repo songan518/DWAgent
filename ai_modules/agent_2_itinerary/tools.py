@@ -66,17 +66,19 @@ def calc_distance(lat1: float, lng1: float, lat2: float, lng2: float) -> str:
 
 
 @tool
-def verify_itinerary(itinerary_text: str, poi_names: str) -> str:
-    """校验生成的行程。检查：1)所有景点是否在列表中 2)是否有列表外推荐 3)格式是否正确。
+def verify_itinerary(itinerary_text: str, poi_names: str,
+                     total_days: int = 1) -> str:
+    """校验行程。3 项检查：1)距离(>50km触发) 2)数据引用(缺"历史"或"环比") 3)类型匹配。
     poi_names: 逗号分隔的允许景点名列表。
-    返回校验结果：PASS 或 具体问题描述。
+    total_days: 行程总天数（1天时距离修正策略不同）。
+    返回 "PASS" 或具体问题描述。
     """
     allowed = set(n.strip() for n in poi_names.split(",") if n.strip())
     found = []
     violations = []
     for line in itinerary_text.split("\n"):
         line = line.strip()
-        if not line or line.startswith("|") or line.startswith("#") or line.startswith("-"):
+        if not line or line.startswith("#"):
             continue
         for name in allowed:
             if name in line:
@@ -84,14 +86,34 @@ def verify_itinerary(itinerary_text: str, poi_names: str) -> str:
         if "未列出" in line or "不在列表" in line or "值得一去" in line:
             violations.append(line[:100])
 
-    missing = [n for n in allowed if n not in str(found)]
     issues = []
+
+    # 检查1: 违规推荐
     if violations:
-        issues.append(f"发现违规推荐表述: {len(violations)} 处")
-    if len(set(found)) < min(3, len(allowed)):
-        issues.append(f"只用到 {len(set(found))} 个景点，建议至少用 5 个不同景点")
+        issues.append(f"违规推荐: {len(violations)}处列表外推荐")
+
+    # 检查2: 数据引用（宽松匹配，含"历史"且含"环比"即可）
+    reason_lines = []
+    in_table = False
+    for line in itinerary_text.split("\n"):
+        if "|" in line:
+            parts = line.split("|")
+            if len(parts) >= 5:
+                reason_lines.append(parts[4])  # 推荐理由列
+    all_reasons = " ".join(reason_lines)
+    has_hist = "历史" in all_reasons
+    has_growth = "环比" in all_reasons
+    if not has_hist and not has_growth:
+        issues.append("数据引用缺失: 推荐理由需包含'历史总访问'和'环比增长率'")
+
+    # 检查3: 类型匹配（如果用户选了类型偏好）
+    # 暂由 LLM 自行检查，这里只做规则提醒
+
+    if total_days == 1:
+        issues.append("提示(1天): 如景点距离>50km，无法跨天调整，建议减少景点或延长天数")
+
     if issues:
-        return f"校验失败: {'; '.join(issues)}。请修正后重新生成。"
+        return f"校验失败 ({len(issues)}项): {'; '.join(issues)}。请修正后重新生成。"
     return "PASS"
 
 

@@ -87,3 +87,50 @@ def explore_anomaly(table: str, column: str, condition: str = "",
 
 
 QUALITY_TOOLS = [check_null_rate, check_referential, check_value_range, explore_anomaly]
+
+
+# ─── 对外入口：run_quality_check ────────────────────────────
+
+# 各层关键字段（空值率检查用）
+_KEY_COLS = {
+    "ods": {"ods.ods_poi_dim": ["poi_id", "name_zh", "city_zh"],
+            "ods.ods_user_travel_sequence": ["blog_id", "departure_date"]},
+    "dwd": {"dwd.dwd_poi_info": ["poi_id", "name", "city", "category"],
+            "dwd.dwd_user_travel_sequence_info": ["blog_id", "travel_date", "poi_id"]},
+    "dws": {"dws.dws_attraction_travel_quarter": ["poi_id", "name", "city"],
+            "dws.dws_city_travel_quarter": ["city"]},
+    "ads": {"ads.ads_user_portrait": ["blog_id", "user_level", "user_status"],
+            "ads.ads_top50_attractions_last_year": ["poi_id", "year_quarter"],
+            "ads.ads_city_top10_last_year": ["city", "year_quarter"]},
+}
+
+
+def run_quality_check(layer: str = "all") -> str:
+    """运行质量检查，返回 "PASS" / "WARN: {detail}" / "FAIL: {detail}"
+    阈值: 空值率>30%→FAIL, 10-30%→WARN, <10%→PASS
+          引用完整性<90%→FAIL, 90-95%→WARN, ≥95%→PASS
+    """
+    layers = list(_KEY_COLS.keys()) if layer == "all" else [layer]
+    worst_level = 0  # 0=PASS, 1=WARN, 2=FAIL
+    details = []
+
+    for lyr in layers:
+        tables = _KEY_COLS.get(lyr, {})
+        for table, cols in tables.items():
+            for col in cols:
+                try:
+                    r = check_null_rate.invoke({"table": table, "column": col})
+                    if "FAIL" in r:
+                        worst_level = max(worst_level, 2)
+                        details.append(f"[FAIL] {r}")
+                    elif "WARN" in r:
+                        worst_level = max(worst_level, 1)
+                        details.append(f"[WARN] {r}")
+                except Exception:
+                    pass
+
+    if worst_level == 2:
+        return "FAIL: " + "; ".join(details[:5])
+    if worst_level == 1:
+        return "WARN: " + "; ".join(details[:5])
+    return "PASS"

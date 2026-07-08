@@ -9,6 +9,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 from langgraph.prebuilt import create_react_agent
 from common.llm_client import get_llm
 from .tools import ITINERARY_TOOLS
+from agent_3_quality.tools import run_quality_check
 
 SYSTEM_PROMPT = """你是旅游数据仓库的行程规划 Agent。你的工具：
 
@@ -73,11 +74,26 @@ class ItineraryReactAgent:
         cat_text = ", ".join(categories) if categories else "不限"
         sub_text = f"细分: {partner_sub}" if partner_sub and partner_sub not in ("其他", "（无）") else ""
 
+        # 前置质量检查：dws 热度数据是否可用
+        degrade_note = ""
+        try:
+            qr = run_quality_check("dws")
+            if qr.startswith("FAIL"):
+                degrade_note = (
+                    "\n⚠️ 热度数据(dws层)暂时不可用，请降级推荐："
+                    "不引用热度数字，仅基于景点分类和地理位置生成行程。"
+                    "告知用户'当前推荐基于景点分类和地理位置，热度数据暂时不可用'。\n"
+                )
+        except Exception:
+            pass  # 质量检查不可用时静默跳过
+
         user_msg = (
             f"请为以下需求规划行程:\n"
             f"目的地: {city}\n天数: {days}天\n"
             f"出游类型: {partner_label} {sub_text}\n"
-            f"景点偏好: {cat_text}\n\n"
+            f"景点偏好: {cat_text}\n"
+            f"仅1天行程时，如景点距离>50km无法跨天调整，请提示用户减少景点或延长天数。\n"
+            f"{degrade_note}\n"
             f"请先搜索景点池，然后生成行程，再自检修正，最后输出。"
         )
 

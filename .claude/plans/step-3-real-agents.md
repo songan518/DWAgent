@@ -1,148 +1,181 @@
-# Step 3: 将三个模块改造为真正的 ReAct Agent
+# Step 3: 架构重整 — 2 Agent + 1 Tool
 
-## 什么是真正的 Agent
+## 核心定位
 
-**不是 Agent**: 固定流程 `输入→LLM→输出`，LLM 只做一次推理。
-**是 Agent**: `观察→思考→行动→观察→思考→行动→...→输出`，LLM 自主决策每一步做什么。
+| 模块 | 定位 | 自主决策 | 用户可见 | 入口 |
+|------|------|---------|---------|------|
+| **Agent 1** AI查数 | 独立 Agent | ✅ ReAct | ✅ Tab 1 | `get_agent().query(q)` |
+| **Agent 2** 路线推荐 | 独立 Agent | ✅ ReAct | ✅ Tab 2 | `get_agent().recommend(...)` |
+| **质量监控** | Tool | ❌ | ❌ 内部调用 | `run_quality_check(layer)` |
 
-核心差异：Agent 有**工具(Tools)**、**循环(Loop)**、**自我修正(Self-correction)**。
+> **关于质量检查 Tab**: Gradio 中保留一个独立的"质量检查"Tab，仅用于调试和演示。生产环境下该功能通过 Agent 1/2 内部自动调用触发，不暴露给用户。保留的原因是面试时可以直接展示数据质量检查能力和 LangGraph 状态机的使用。
 
 ---
 
-## Agent 1: SQL 数据分析 Agent（改造 `agent_1_sql`）
+## Agent 1: SQL 数据分析 Agent
 
-### 现状
-`question → LLM生成SQL → 执行 → 展示结果`。一次性推理，没有循环。
+### 复杂性判定标准
 
-### 改造目标
+在 `query()` 入口处加 `_classify(question)` 方法：
+
+| 类型 | 判定标准 | 执行方式 |
+|------|---------|---------|
+| **简单** | 单表 + 单条件 + 无聚合/排序 | 直接生成一条 SQL 执行 |
+| **中等** | 多表 JOIN 或子查询或 GROUP BY | 先 `describe_table` 探查 → 生成 SQL → 执行 |
+| **复杂** | 含"对比/排名/哪个更/分别"等关键词，或涉及 ≥2 个独立子问题 | 拆解为 ≥2 个 SQL，分步执行 → 汇总对比 → 输出结论 |
+
+### ReAct 执行流程
+
 ```
-用户问题
-  → LLM 分析问题，决定是否需要先探查数据（如先查表结构、行数）
-  → 执行探查SQL → 观察结果
-  → 判断是否需要调整查询策略
-  → 如果是复杂问题，拆成多个子查询
-  → 执行正式查询 → 观察结果
-  → 结果太大？自动加聚合。结果为空？调整条件重试。
-  → SQL报错？分析错误信息，修正后重试（最多3次）
-  → 格式化输出
+query(question)
+  → _classify(question) → 简单/中等/复杂
+  → 简单: 直接 run_query
+  → 中等: describe_table → run_query → 观察 → 必要时调整
+  → 复杂: 拆解为 N 个子问题 → 逐个 run_query → 汇总对比 → 输出
+  → 任何步骤 SQL 报错: 分析错误 → 修正(≤3次)
+  → 任何步骤结果为空: 检查条件 → 建议放宽
+  → 思考过程折叠展示
 ```
 
-### 工具（Tools）
-1. **query_table(sql)** — 执行 Hive SQL，返回 DataFrame
-2. **describe_table(name)** — 查看表结构
-3. **get_row_count(table, condition)** — 快速计数，评估数据量
+### 前置质量检查
 
-### 关键 ReAct 行为
-- 查询失败 → 分析错误 → 自动修正 SQL → 重试
-- 空结果 → 检查 WHERE 条件是否合理 → 建议放宽
-- 结果集 > 200 行 → 自动 GROUP BY 聚合 TopN
-- 涉及多表 JOIN → 先查各表数据量再决定 JOIN 策略
+**目标层推断** `_infer_layer(question)`:
+```
+从问题中提取表名关键词 → 反推所属层:
+  "用户画像/user_level" → ads
+  "景点/poi/category"    → dwd
+  "热度/rising/季度"     → dws
+  "城市排名/top10"       → ads
+  "原始/ods"             → ods
+  无法推断               → "all"
+```
+
+```
+在 _classify 之后、生成 SQL 之前:
+  target_layer = _infer_layer(question)
+  result = run_quality_check(target_layer)
+  if result == "FAIL":
+      return "⚠️ 目标表({target_layer})数据质量异常: {detail}，已中止查询"
+  if result == "WARN":
+      继续查询，但结果中标注"数据质量存在警告"
+  if result == "PASS":
+      正常执行
+```
+
+### 工具
+| 工具 | 功能 |
+|------|------|
+| `describe_table` | 查表结构 |
+| `explore_table` | 探查行数+示例 |
+| `run_query` | 执行 SQL |
 
 ### 文件
-- 新文件: `ai_modules/agent_1_sql/sql_react_agent.py`
-- 工具: `ai_modules/agent_1_sql/tools.py`
-- 保留: `ai_modules/agent_1_sql/sql_agent.py`（可降级使用）
+- `ai_modules/agent_1_sql/sql_react_agent.py`
+- `ai_modules/agent_1_sql/tools.py`
+- `ai_modules/agent_1_sql/sql_agent.py` (旧版保留)
 
 ---
 
-## Agent 2: 智能路线规划 Agent（改造 `agent_2_itinerary`）
+## Agent 2: 路线规划 Agent
 
-### 现状
-`参数 → SQL搜索 → LLM生成行程 → 输出`。一次生成，不检查。
+### 自检修正循环 — 触发条件
 
-### 改造目标
+| 检查项 | 触发条件 | 修正策略 |
+|--------|---------|---------|
+| **距离** | 同天任意两景点距离 > 50km | 多天行程: 将远景点移到距离最近的其他天；**仅 1 天行程: 无法移动，标注"当前选择范围内距离跨度较大(>50km)，建议减少景点或延长天数"** |
+| **数据引用** | 推荐理由中不包含"历史" **且** 不包含"环比"两个关键词（放宽匹配，不要求精确短语） | 重新生成该景点的推荐理由 |
+| **类型匹配** | 用户选了类型偏好但推荐景点不匹配 | 从搜索结果中替换为同类型景点 |
+
+### ReAct 执行流程
+
 ```
-用户偏好
-  → 搜索景点池
+recommend(params)
+  → search_pois → 景点池
   → 生成初版行程
-  → 自检: 所有景点是否在列表中？
-  → 自检: 每天景点距离是否合理（<50km）？
-  → 自检: 每天景点数是否均衡（2-3个）？
-  → 自检: 推荐理由是否都引用了数仓数据？
-  → 发现问题 → 修正 → 再检查 → 通过后输出
+  → verify_itinerary: 3 项检查
+  → 全部 PASS → 输出
+  → 有 FAIL:
+      → 距离问题 → _fix_distance(itinerary) → 重新 verify
+      → 数据引用问题 → _fix_reason(itinerary) → 重新 verify
+      → 类型匹配问题 → _fix_category(itinerary) → 重新 verify
+  → 循环上限 3 次，超限则输出当前最佳版本 + 标注未通过的检查项
 ```
 
-### 工具（Tools）
-1. **search_pois(city, categories)** — 搜索景点（复用现有 SQL + 打分）
-2. **calc_distance(lat1, lng1, lat2, lng2)** — 计算景点间距
-3. **verify_itinerary(itinerary_text, poi_list)** — LLM 自检：是否违规？
-4. **generate_day(poi_pool, day_theme)** — 生成单天行程
+### 前置质量检查
 
-### 关键 ReAct 行为
-- 生成后自动校验，不合规就重写
-- 如果景点不够，主动告知用户并建议放宽条件
-- 距离不合理时重新分配景点到不同天
+```
+在 search_pois 之前:
+  result = run_quality_check("dws")
+  if result == "FAIL":
+      降级: 不引用热度数据，仅基于分类+坐标推荐
+      并告知用户"热度数据暂时不可用，当前推荐基于景点分类和地理位置"
+  if result == "PASS" or "WARN":
+      正常使用评分排序
+```
+
+### 工具
+| 工具 | 功能 |
+|------|------|
+| `search_pois` | 搜索景点池+打分 |
+| `calc_distance` | Haversine 距离 |
+| `verify_itinerary` | 3 项检查(距离/数据引用/类型匹配) |
 
 ### 文件
-- 新文件: `ai_modules/agent_2_itinerary/itinerary_react_agent.py`
-- 工具: `ai_modules/agent_2_itinerary/tools.py`
-- 保留: `ai_modules/agent_2_itinerary/itinerary_chain.py`
+- `ai_modules/agent_2_itinerary/itinerary_react_agent.py`
+- `ai_modules/agent_2_itinerary/tools.py`
+- `ai_modules/agent_2_itinerary/itinerary_chain.py` (旧版保留)
 
 ---
 
-## Agent 3: 数据质量审查 Agent（改造 `agent_3_quality`）
+## 质量监控: Tool
 
-### 现状
-`固定流程 A→B→C→D→E`。没有分支、没有动态决策。
+### 调用方与时机
 
-### 改造目标
+| 调用方 | 时机 | 目标层 | 处理 |
+|--------|------|--------|------|
+| Agent 1 | 生成 SQL 前 | 问题涉及的表所在层 | FAIL→中止; WARN→标注; PASS→继续 |
+| Agent 2 | search_pois 前 | dws | FAIL→降级推荐; PASS→正常 |
+
+### 评级阈值
+
 ```
-LLM 收到检查请求
-  → 决定检查哪些层、哪些指标
-  → 执行空值检查 → 观察结果
-  → 发现某表空值率高 → 深入检查该字段的分布
-  → 发现异常指标（如增长率3300%）→ 深入追查具体是哪些POI
-  → 交叉验证：引用完整性问题是否集中在某些城市？
-  → 综合所有发现 → 判定严重级别
-  → 生成针对性改进建议（而不是套话）
+PASS:  所有表空值率 < 10% 且 引用完整性 ≥ 95% 且 值域无异常
+WARN:  任一表空值率 10%-30% 或 引用完整性 90%-95% 或 值域有少量异常(<5%)
+FAIL:  任一表空值率 > 30% 或 引用完整性 < 90% 或 SQL 执行报错
 ```
 
-### 工具（Tools）
-1. **check_null_rate(table, column)** — 空值率检查
-2. **check_referential(parent_table, child_table, key)** — 引用完整性
-3. **check_value_range(table, column, min_val, max_val)** — 值域检查
-4. **explore_anomaly(table, column, condition)** — 深入探查异常数据分布
-5. **cross_check(table1, table2, join_key)** — 跨表交叉验证
+### 对外接口
 
-### 关键 ReAct 行为
-- 正常指标快速通过，异常指标深入追查
-- 根据异常模式动态选择下一步检查
-- LLM 评估上下文后自主判定严重级别（而不是固定阈值）
-
-### 文件
-- 新文件: `ai_modules/agent_3_quality/quality_react_agent.py`
-- 工具: `ai_modules/agent_3_quality/tools.py`
-- 保留: `ai_modules/agent_3_quality/quality_graph.py`
-
----
-
-## 实施顺序
-
-| 阶段 | 内容 | 依赖 |
-|------|------|------|
-| Step 3.1 | Agent 1 改造（SQL ReAct Agent）| 无 |
-| Step 3.2 | Agent 2 改造（路线 ReAct Agent）| 无 |
-| Step 3.3 | Agent 3 改造（质量 ReAct Agent）| 无 |
-
-三个阶段可以并行开发，互不依赖。
-
-## 技术选型
-
-使用 **LangGraph `create_react_agent`** 快速搭建，而不是从零手写循环：
 ```python
-from langgraph.prebuilt import create_react_agent
+# 导入路径（注意：不是 quality_react_agent）
+from agent_3_quality.tools import run_quality_check
 
-agent = create_react_agent(
-    model=llm,
-    tools=[query_table, describe_table, get_row_count],
-    prompt="你是数据仓库分析专家..."
-)
+# 返回 "PASS" / "WARN: {detail}" / "FAIL: {detail}"
+result = run_quality_check("dws")
 ```
-这样每个 Agent 天然具备 `思考→调工具→观察→思考→...` 的 ReAct 循环。
 
-## 验收标准（每个 Agent）
+### 删除 quality_react_agent.py 的操作顺序
 
-1. 至少一次"执行→观察→反思→再执行"的循环
-2. 遇到异常能自主恢复（不直接报错给用户）
-3. 复杂任务能自动拆解为多步（不依赖用户提示）
-4. 每一步的思考过程对用户可见（可折叠）
+```
+1. 在 tools.py 中新增 run_quality_check() 函数
+2. 更新所有导入路径（Agent 1/2、app.py）
+3. 验证导入正常后，删除 quality_react_agent.py
+```
+
+### 文件
+- `ai_modules/agent_3_quality/tools.py` — 4 个检查函数
+- `ai_modules/agent_3_quality/quality_react_agent.py` — 删除
+- `ai_modules/agent_3_quality/quality_graph.py` — 旧版保留
+
+---
+
+## 验证测试用例
+
+| 验收标准 | 测试用例 | 期望结果 |
+|---------|---------|---------|
+| Agent 1 简单问题 | "北京市有哪些文化场馆？" | 1 步: 直接 SQL → 结果 |
+| Agent 1 复杂拆解 | "北京和上海哪个城市文化场馆更多？" | ≥2 步: 分别查北京/上海 → 对比 |
+| Agent 1 质量检查阻断 | 手动破坏 dwd 表数据后问"北京有哪些景点" | Agent 先调质量检查 → 发现 FAIL → 中止+告知用户 |
+| Agent 2 自检距离 | 选北京1天，"不限"类型（长城和故宫会被一起搜到） | Agent 发现距离>50km → 自动调整或将远景点标注 |
+| Agent 2 数据降级 | 模拟 dws 表无数据时生成行程 | search_pois 前质量检查 WARN/FAIL → 降级为分类推荐 |
+| Agent 2 数据引用 | 选任意城市生成行程 | 推荐理由必须出现"历史总访问"+"环比"两个数字 |

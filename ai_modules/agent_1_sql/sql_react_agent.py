@@ -9,6 +9,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 from langgraph.prebuilt import create_react_agent
 from common.llm_client import get_llm
 from .tools import SQL_TOOLS
+from agent_3_quality.tools import run_quality_check
 
 SYSTEM_PROMPT = """你是旅游数据仓库的 SQL 分析专家。你有三个工具可用：
 
@@ -55,6 +56,22 @@ SYSTEM_PROMPT = """你是旅游数据仓库的 SQL 分析专家。你有三个�
 class SQLReactAgent:
     """ReAct-based SQL 数据分析 Agent"""
 
+    # ─── 复杂度关键词 ──────────────────────────────────────
+    COMPLEX_KW = ['对比', '比较', '哪个更', '哪个城市更', '分别', '排名', '同时',
+                   '差异', '区别']
+    MEDIUM_KW = ['平均', '总', '占比', '最多', '最少', '各', '每', '汇总', '前',
+                  'TOP', 'top']
+
+    # ─── 层次推断关键词 ─────────────────────────────────────
+    LAYER_KW = {
+        'ads': ['用户画像', 'user_level', 'user_status', '高频', '中频', '低频',
+                 '活跃', '流失', 'top50', 'top10', '城市排名'],
+        'dwd': ['景点', 'poi', 'category', '分类', '文化场馆', '自然风光', 'label',
+                 '原始明细', '清洗', '出行明细'],
+        'dws': ['热度', 'rising', '季度', '环比', '增长率', '汇总', '宽表', '月度'],
+        'ods': ['原始', 'ods', '源数据', '未处理'],
+    }
+
     def __init__(self):
         self.llm = get_llm(temperature=0.1)
         self._agent = create_react_agent(
@@ -63,11 +80,87 @@ class SQLReactAgent:
             prompt=SYSTEM_PROMPT,
         )
 
+    @classmethod
+    def _classify(cls, question: str) -> str:
+        """判定问题复杂度: simple / medium / complex"""
+        if any(w in question for w in cls.COMPLEX_KW):
+            return 'complex'
+        if any(w in question for w in cls.MEDIUM_KW):
+            return 'medium'
+        return 'simple'
+
+    @classmethod
+    def _infer_layer(cls, question: str) -> str:
+        """从问题关键词推断涉及的数据层"""
+        scores = {}
+        for layer, keywords in cls.LAYER_KW.items():
+            scores[layer] = sum(1 for kw in keywords if kw in question)
+        best = max(scores, key=scores.get)
+        return best if scores[best] > 0 else 'all'
+
     def query(self, question: str) -> dict:
-        """执行用户问题，返回 {'answer': str, 'steps': int, 'trace': str}"""
+        """执行用户问题，返回 {'answer': str, 'steps': int, 'trace': str,
+                              'classification': str, 'quality': str}"""
+        # 1. 分类 + 推断层
+        complexity = self._classify(question)
+        target_layer = self._infer_layer(question)
+
+        # 2. 前置质量检查
+        quality_note = ""
+        qr = "N/A"
+        try:
+            qr = run_quality_check(target_layer)
+            if qr.startswith("FAIL"):
+                return {
+                    "answer": f"⚠️ 目标表({target_layer}层)数据质量异常，已中止查询。\n\n{qr}",
+                    "steps": 0, "trace": "", "classification": complexity, "quality": qr
+                }
+            if qr.startswith("WARN"):
+                quality_note = f"\n\n> ⚠️ 数据质量警告: {qr[:200]}"
+        except Exception as e:
+            quality_note = f"\n\n> ⚠️ 质量检查无法执行: {str(e)[:100]}"
+
+        # 3. 根据复杂度构造用户消息
+        if complexity == 'complex':
+            prefix = "这是一个复杂问题（涉及对比/多步骤）。请拆解为多个独立 SQL 分别执行，最后汇总对比得出结论。\n\n"
+        elif complexity == 'medium':
+            prefix = "这是一个中等复杂度问题。建议先探查相关表结构，再生成 SQL。\n\n"
+        else:
+            prefix = ""
+
+        user_msg = prefix + question
+
+        # 4. 执行 ReAct
         result = self._agent.invoke({
-            "messages": [{"role": "user", "content": question}]
+            "messages": [{"role": "user", "content": user_msg}]
         })
+        # 提取所有消息：思考过程 + 工具调用 + 最终回答
+        messages = result.get("messages", [])
+        final_msg = ""
+        tool_calls = 0
+        trace_parts = [f"**📋 分类:** {complexity} | **目标层:** {target_layer}"]
+        for msg in messages:
+            if not hasattr(msg, "type"):
+                continue
+            if msg.type == "ai" and hasattr(msg, "content") and msg.content:
+                content = msg.content.strip()
+                if content:
+                    has_tool_calls = hasattr(msg, "tool_calls") and msg.tool_calls
+                    if has_tool_calls:
+                        trace_parts.append(f"**思考:** {content[:300]}")
+                    else:
+                        final_msg = content
+            elif msg.type == "tool":
+                tool_calls += 1
+                tool_name = getattr(msg, "name", "unknown")
+                tool_output = str(getattr(msg, "content", ""))[:800]
+                trace_parts.append(f"**🔧 {tool_name}:**\n```\n{tool_output}\n```")
+        trace = "\n\n".join(trace_parts)
+
+        # 5. 拼装最终答案
+        answer = (final_msg or "") + quality_note
+        return {"answer": answer, "steps": tool_calls, "trace": trace,
+                "classification": complexity, "quality": qr}
         # 提取所有消息：思考过程 + 工具调用 + 最终回答
         messages = result.get("messages", [])
         final_msg = ""

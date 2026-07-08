@@ -22,6 +22,7 @@ from agent_2_itinerary.itinerary_react_agent import (
     PARTNER_SUB,
 )
 from agent_2_itinerary.itinerary_chain import CATEGORY_TYPES, ALL_CITIES
+from agent_3_quality.tools import run_quality_check
 
 
 def init_agents():
@@ -98,6 +99,16 @@ def update_sub_labels(partner_label):
                      visible=len(subs) > 0)
 
 
+# ─── Tab 3: 质量检查（仅调试展示） ──────────────────────────────
+
+def quality_handler(layer):
+    try:
+        result = run_quality_check(layer)
+        return f"## 质量检查 — {layer.upper()}\n\n{result}"
+    except Exception as e:
+        return f"质量检查出错: {str(e)[:500]}"
+
+
 # ─── 构建 UI ────────────────────────────────────────────────────
 
 def create_app():
@@ -151,6 +162,18 @@ def create_app():
                 inputs=[city_dd, days_sl, partner_dd, partner_sub_dd, category_dd],
                 outputs=itin_out,
             )
+
+        # ========================
+        # Tab 3: 质量检查（调试/演示用）
+        # ========================
+        with gr.Tab("质量检查"):
+            gr.Markdown("数据质量审查 — 调试入口。生产环境下由 Agent 内部自动调用。")
+            with gr.Row():
+                layer_radio = gr.Radio(["all", "ods", "dwd", "dws", "ads"],
+                                       value="all", label="检查层级")
+                quality_btn = gr.Button("开始检查", variant="secondary", size="lg")
+            quality_out = gr.Markdown()
+            quality_btn.click(quality_handler, inputs=[layer_radio], outputs=quality_out)
 
     return demo
 
