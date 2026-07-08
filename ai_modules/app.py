@@ -15,14 +15,13 @@ footer { display: none !important; }
 .chatbot, .chatbot > div, .chatbot .messages, .chatbot .bubble-wrap { overflow-y: auto !important; }
 """
 
-from agent_1_sql.sql_agent import get_agent as get_sql_agent
-from agent_2_itinerary.itinerary_chain import (
+from agent_1_sql.sql_react_agent import get_agent as get_sql_agent
+from agent_2_itinerary.itinerary_react_agent import (
     get_agent as get_itinerary_agent,
     PARTNER_LABELS,
     PARTNER_SUB,
-    CATEGORY_TYPES,
-    ALL_CITIES,
 )
+from agent_2_itinerary.itinerary_chain import CATEGORY_TYPES, ALL_CITIES
 
 
 def init_agents():
@@ -59,16 +58,12 @@ def chat_handler(message, history):
         return "请输入问题"
     agent = get_sql_agent()
     result = agent.query(message)
-    if result["error"]:
-        return f"**SQL:**\n```sql\n{result['sql']}\n```\n\n**错误:** {result['error']}"
-    df = result["data"]
-    if df is None or len(df) == 0:
-        return f"**SQL:**\n```sql\n{result['sql']}\n```\n\n**结果:** 查询无数据"
-    md = f"**SQL:**\n```sql\n{result['sql']}\n```\n\n**结果:** ({len(df)} 行)\n\n"
-    md += df.head(50).to_markdown(index=False)
-    if len(df) > 50:
-        md += f"\n\n*(仅显示前 50 行)*"
-    return md
+    answer = result.get("answer", "") or ""
+    steps = result.get("steps", 0)
+    if not answer:
+        return "Agent 未返回结果，请重试"
+    footer = f"\n\n---\n*🔄 Agent 执行了 {steps} 步操作（探查表→写SQL→执行→分析）*"
+    return answer + footer
 
 
 # ─── Tab 2: 路线推荐 ────────────────────────────────────────────
