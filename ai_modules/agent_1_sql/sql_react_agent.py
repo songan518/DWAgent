@@ -187,6 +187,69 @@ class SQLReactAgent:
         trace = "\n\n".join(trace_parts)
         return {"answer": final_msg, "steps": tool_calls, "trace": trace}
 
+    def query_stream(self, question: str):
+        """流式执行：逐步 yield 状态消息，用于 Gradio generator"""
+        # 1. 分类 + 推断层
+        complexity = self._classify(question)
+        target_layer = self._infer_layer(question)
+        yield f"📋 正在分析问题... (复杂度: **{complexity}**, 目标层: **{target_layer}**)"
+
+        # 2. 质量检查
+        try:
+            qr = run_quality_check(target_layer)
+            if qr.startswith("FAIL"):
+                yield f"🔍 数据质量检查({target_layer}): **FAIL** — 已中止"
+                yield f"⚠️ {qr}"
+                return
+            elif qr.startswith("WARN"):
+                yield f"🔍 数据质量检查({target_layer}): **WARN** — 继续但标注"
+            else:
+                yield f"🔍 数据质量检查({target_layer}): PASS"
+        except Exception as e:
+            yield f"🔍 数据质量检查({target_layer}): 跳过 ({str(e)[:80]})"
+
+        # 3. 构造消息
+        if complexity == 'complex':
+            prefix = "这是一个复杂问题（涉及对比/多步骤）。请拆解为多个独立 SQL 分别执行，最后汇总对比得出结论。\n\n"
+        elif complexity == 'medium':
+            prefix = "这是一个中等复杂度问题。建议先探查相关表结构，再生成 SQL。\n\n"
+        else:
+            prefix = ""
+        user_msg = prefix + question
+
+        # 4. 流式执行 ReAct
+        yield "🧠 Agent 正在思考..."
+        final_msg = ""
+        tool_count = 0
+        try:
+            for chunk in self._agent.stream(
+                {"messages": [{"role": "user", "content": user_msg}]},
+                stream_mode="updates"
+            ):
+                for node_name, node_output in chunk.items():
+                    if "messages" in node_output:
+                        for msg in node_output["messages"]:
+                            if hasattr(msg, "type") and msg.type == "tool":
+                                tool_count += 1
+                                tool_name = getattr(msg, "name", "unknown")
+                                tool_out = str(getattr(msg, "content", ""))[:500]
+                                yield f"🔧 **{tool_name}** ({tool_count}):\n```\n{tool_out}\n```"
+                            elif hasattr(msg, "type") and msg.type == "ai":
+                                if hasattr(msg, "content") and msg.content:
+                                    content = msg.content.strip()
+                                    has_tc = hasattr(msg, "tool_calls") and msg.tool_calls
+                                    if not has_tc and content:
+                                        final_msg = content
+        except Exception as e:
+            yield f"❌ Agent 执行异常: {str(e)[:300]}"
+            return
+
+        # 5. 输出结论
+        yield "📊 正在生成结论..."
+        if qr.startswith("WARN"):
+            final_msg += f"\n\n> ⚠️ 数据质量警告: {qr[:200]}"
+        yield final_msg or "(Agent 未返回结论)"
+
 
 _agent = None
 
