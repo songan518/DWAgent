@@ -1,6 +1,6 @@
 """
-旅游数据仓库 · AI 智能助手
-统一 Gradio 界面：AI查数 | 路线推荐 | 质量报告
+旅游数据仓库 · 智能助手
+统一 Gradio 界面：AI查数 | 路线推荐
 """
 import sys, time
 from pathlib import Path
@@ -12,7 +12,7 @@ import gradio as gr
 CSS = """
 .gradio-container { max-width: 1400px !important; margin: auto !important; }
 footer { display: none !important; }
-.chatbot { overflow-y: auto !important; }
+.chatbot, .chatbot > div, .chatbot .messages, .chatbot .bubble-wrap { overflow-y: auto !important; }
 """
 
 from agent_1_sql.sql_agent import get_agent as get_sql_agent
@@ -23,7 +23,6 @@ from agent_2_itinerary.itinerary_chain import (
     CATEGORY_TYPES,
     ALL_CITIES,
 )
-from agent_3_quality.quality_graph import run_quality_check
 
 
 def init_agents():
@@ -40,7 +39,6 @@ def init_agents():
     except Exception as e:
         status["itin_ok"] = False
         status["itin_error"] = str(e)
-    status["quality_ok"] = True
     return status
 
 
@@ -76,15 +74,17 @@ def chat_handler(message, history):
 # ─── Tab 2: 路线推荐 ────────────────────────────────────────────
 
 def itinerary_handler(city, days, partner_label, partner_sub, categories):
-    time.sleep(0.15)  # 让 Gradio 先渲染按钮 loading
+    yield "⏳ 首次生成行程较慢，正在查询景点数据（约需 10-30 秒）..."
+    time.sleep(0.1)  # 让 Gradio 先渲染提示
     if not city:
-        return "请选择一个城市"
+        yield "请选择一个城市"
+        return
     agent = get_itinerary_agent()
     try:
         result = agent.recommend(city, int(days), partner_label, partner_sub, categories)
-        return result
+        yield result
     except Exception as e:
-        return f"生成行程时出错: {str(e)[:500]}"
+        yield f"生成行程时出错: {str(e)[:500]}"
 
 
 def update_sub_labels(partner_label):
@@ -92,17 +92,6 @@ def update_sub_labels(partner_label):
     subs = PARTNER_SUB.get(partner_label, [])
     return gr.update(choices=["（无）"] + subs, value="（无）",
                      visible=len(subs) > 0)
-
-
-# ─── Tab 3: 质量报告 ────────────────────────────────────────────
-
-def quality_handler(layer):
-    time.sleep(0.15)
-    try:
-        result = run_quality_check(layer)
-        return result.get("report", "报告生成失败")
-    except Exception as e:
-        return f"质量检查出错: {str(e)[:500]}"
 
 
 # ─── 构建 UI ────────────────────────────────────────────────────
@@ -158,17 +147,6 @@ def create_app():
                 outputs=itin_out,
             )
 
-        # ========================
-        # Tab 3: 质量报告
-        # ========================
-        with gr.Tab("质量报告"):
-            gr.Markdown("一键检查数仓各层数据质量：空值率、引用完整性、数值范围。")
-            with gr.Row():
-                layer_radio = gr.Radio(["all", "ods", "dwd", "dws", "ads"], value="all", label="检查层级")
-                quality_btn = gr.Button("开始检查", variant="primary", size="lg")
-            quality_out = gr.Markdown()
-            quality_btn.click(quality_handler, inputs=[layer_radio], outputs=quality_out)
-
     return demo
 
 
@@ -178,7 +156,6 @@ if __name__ == "__main__":
     status = init_agents()
     print(f"  SQL Agent: {'OK' if status['sql_ok'] else 'FAIL'}")
     print(f"  Itinerary Agent: {'OK' if status['itin_ok'] else 'FAIL'}")
-    print(f"  Quality Agent: {'OK' if status['quality_ok'] else 'FAIL'}")
     print("=" * 60)
     app = create_app()
     app.launch(server_name="0.0.0.0", server_port=7860, share=False, css=CSS)

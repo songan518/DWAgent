@@ -48,7 +48,8 @@ def run_dwd(spark):
 
     # dwd_poi_info
     print("  DWD POI...")
-    df = spark.table("ods.ods_poi_dim").select("poi_id", "name_zh", "city_zh", "label_zh")
+    df = spark.table("ods.ods_poi_dim").select("poi_id", "name_zh", "city_zh", "label_zh",
+                                                 "latitude", "longitude")
     df = df.dropna(subset=["poi_id", "name_zh", "city_zh"], how="any")
     df = df.withColumn("label_zh",
         F.when(F.trim(F.col("label_zh")) == "", F.lit(None)).otherwise(F.col("label_zh")))
@@ -65,7 +66,8 @@ def run_dwd(spark):
         .when(F.col("label_zh") == "无标签", "未分类")
         .otherwise("其他景点"))
     df_final = df.select("poi_id", F.col("name_zh").alias("name"),
-                         F.col("city_zh").alias("city"), "label", "category")
+                         F.col("city_zh").alias("city"), "label", "category",
+                         "latitude", "longitude")
     df_final.write.mode("overwrite").saveAsTable("dwd.dwd_poi_info")
     print(f"    Total: {df_final.count()} rows")
 

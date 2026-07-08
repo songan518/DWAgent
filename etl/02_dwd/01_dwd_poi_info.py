@@ -27,7 +27,9 @@ df = spark.table("ods.ods_poi_dim").\
     "poi_id",
     "name_zh",
     "city_zh",
-    "label_zh"
+    "label_zh",
+    "latitude",
+    "longitude"
 )
 
 """ 验证数据：
@@ -95,7 +97,9 @@ df_final = df.select(
     F.col("name_zh").alias("name"),
     F.col("city_zh").alias("city"),
     "label",
-    "category"
+    "category",
+    "latitude",
+    "longitude"
 )
 
 """测试数据

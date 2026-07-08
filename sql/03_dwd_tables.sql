@@ -4,7 +4,9 @@ create external table if not exists dwd.dwd_poi_info(
     name        string comment "景区名称",
     city        string comment "所在城市",
     label       array<string> comment "标签",
-    category    string comment "景点分类"
+    category    string comment "景点分类",
+    latitude    decimal(10,6) comment "纬度（GCJ-02）",
+    longitude   decimal(10,6) comment "经度（GCJ-02）"
 )comment "dwd层-景区清洗明细表"
 stored as parquet;
 
