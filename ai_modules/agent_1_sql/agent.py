@@ -205,6 +205,17 @@ def node_plan(state: AgentState) -> AgentState:
         state["next_action"] = "plan"
         return state
 
+    # describe_table 同一表只能调一次，之后必须用 run_query
+    if tool in ("describe_table", "explore_table"):
+        already_described = any(f"{tool}:" in c for c in called)
+        if already_described:
+            state["messages"] = list(state.get("messages", [])) + [
+                HumanMessage(content=f"[限制] 已查过表结构，请直接用 run_query 写 SQL 查询数据。不要重复调用 {tool}。")
+            ]
+            state["iteration"] = i + 1
+            state["next_action"] = "plan"
+            return state
+
     # 执行
     result = _exec_tool(tool, params)
     called.append(key)

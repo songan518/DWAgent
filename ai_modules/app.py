@@ -10,7 +10,8 @@ sys.path.insert(0, str(Path(__file__).parent))
 import gradio as gr
 
 CSS = """
-.gradio-container { max-width: 100% !important; margin: auto !important; padding: 0 20px !important; }
+.gradio-container { max-width: 95% !important; margin: auto !important; }
+.app { max-width: 100% !important; }
 footer { display: none !important; }
 .chatbot, .chatbot > div, .chatbot .messages, .chatbot .bubble-wrap { overflow-y: auto !important; min-height: 600px !important; }
 """
