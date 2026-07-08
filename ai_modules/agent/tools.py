@@ -82,21 +82,148 @@ def explore_table(table_name: str) -> str:
         return f"探查失败: {str(e)[:300]}"
 
 
-# ─── 行程规划 Tool ──────────────────────────────────────────
+# ─── 行程规划工具 ──────────────────────────────────────────
 
-from agent_2_itinerary.tools import search_pois as _search_pois_func
-from agent_2_itinerary.tools import verify_itinerary as _verify_func
-from agent_3_quality.tools import run_quality_check
+import math as _math
+from quality.tools import run_quality_check
 from common.llm_client import get_llm as _get_llm
-import re as _re
+
+
+# --- 辅助函数 ---
+
+def _score_pois(pois: list) -> None:
+    """6:4 加权打分：历史总人次(60%) + 环比增长率(40%)，负增长不扣分"""
+    if not pois:
+        return
+    hist_max = max((p.get("hist_total", 0) or 0) for p in pois)
+    growth_vals = [max((p.get("growth_pct", 0) or 0), 0) for p in pois]
+    growth_max = max(growth_vals) if growth_vals else 1
+    for p in pois:
+        hist = (p.get("hist_total") or 0)
+        growth = max((p.get("growth_pct") or 0), 0)
+        hist_norm = hist / hist_max if hist_max > 0 else 0
+        growth_norm = growth / growth_max if growth_max > 0 else 0
+        p["score"] = round(0.6 * hist_norm + 0.4 * growth_norm, 3)
+        p["hist_total"] = int(hist)
+        p["growth_pct"] = float(growth)
+
+
+def _haversine(lat1, lng1, lat2, lng2):
+    """Haversine 距离 (km)"""
+    R = 6371.0
+    dlat = _math.radians(lat2 - lat1)
+    dlng = _math.radians(lng2 - lng1)
+    a = (_math.sin(dlat / 2) ** 2 +
+         _math.cos(_math.radians(lat1)) * _math.cos(_math.radians(lat2)) *
+         _math.sin(dlng / 2) ** 2)
+    return R * 2 * _math.atan2(_math.sqrt(a), _math.sqrt(1 - a))
+
+
+def _cluster_pois(pois: list, days: int) -> dict:
+    """贪心聚类：按 Haversine 距离分组，返回 {day_index: [name, ...]}"""
+    if not pois or days <= 0:
+        return {}
+    valid = [p for p in pois
+             if p.get("latitude") is not None and p.get("longitude") is not None
+             and not (isinstance(p.get("latitude"), float) and _math.isnan(p.get("latitude")))]
+    if len(valid) < 2:
+        return {0: [p["name"] for p in pois]}
+    n = len(valid)
+    clusters = {i: [valid[i]] for i in range(min(days, n))}
+    centroids = {i: (valid[i]["latitude"], valid[i]["longitude"]) for i in range(min(days, n))}
+    for i in range(min(days, n), n):
+        p = valid[i]
+        best_c, best_d = 0, float("inf")
+        for c in range(days):
+            d = _haversine(p["latitude"], p["longitude"], centroids[c][0], centroids[c][1])
+            if d < best_d:
+                best_d, best_c = d, c
+        clusters[best_c].append(p)
+        lats = [x["latitude"] for x in clusters[best_c]]
+        lngs = [x["longitude"] for x in clusters[best_c]]
+        centroids[best_c] = (sum(lats) / len(lats), sum(lngs) / len(lngs))
+    return {k: [p["name"] for p in v] for k, v in clusters.items()}
+
+
+def _parse_pois_for_cluster(pois_text: str) -> list:
+    """从 search_pois 文本提取含坐标的结构化数据，用于距离聚类"""
+    results = []
+    for line in pois_text.split("\n"):
+        line = line.strip()
+        if not line or not line[0].isdigit():
+            continue
+        idx = line.find(". ")
+        if idx < 0:
+            continue
+        rest = line[idx + 2:]
+        coord_match = rest.find("(")
+        coord_end = rest.find(") ")
+        if coord_match >= 0 and coord_end > coord_match:
+            coord_str = rest[coord_match + 1:coord_end]
+            try:
+                parts = coord_str.split(",")
+                lat = float(parts[0])
+                lng = float(parts[1])
+            except (ValueError, IndexError):
+                lat, lng = None, None
+        else:
+            lat, lng = None, None
+        name = rest[:coord_match].strip() if coord_match > 0 else rest.split(" (")[0].strip()
+        results.append({"name": name, "latitude": lat, "longitude": lng})
+    return results
+
+
+# --- Tools ---
+
+@tool
+def _search_pois_raw(city: str, categories: str = "") -> str:
+    """搜索景点池。返回 TOP 15 景点，含坐标、评分和统计数据。"""
+    city = city.strip()
+    city_like = city.replace("市", "").replace("省", "")
+    where = f"(p.city = '{city}' OR p.city LIKE '%{city_like}%')"
+    if categories and categories.strip():
+        cats = [c.strip() for c in categories.split(",") if c.strip()]
+        if cats:
+            cat_list = ", ".join(f"'{c}'" for c in cats)
+            where += f" AND p.category IN ({cat_list})"
+    sql = f"""
+        SELECT p.poi_id, p.name, p.city, p.category, p.latitude, p.longitude,
+               COALESCE(SUM(h.visit_total_cnt), 0) AS hist_total,
+               ROUND(COALESCE(MAX(h.visit_cnt_growth_rate), 0) * 100, 1) AS growth_pct,
+               COALESCE(MAX(h.is_hot_rising), '无上期数据') AS is_hot_rising
+        FROM dwd.dwd_poi_info p
+        LEFT JOIN dws.dws_attraction_travel_quarter h ON p.poi_id = h.poi_id
+        WHERE {where}
+        GROUP BY p.poi_id, p.name, p.city, p.category, p.latitude, p.longitude
+        LIMIT 20
+    """
+    try:
+        df = query(sql)
+        if df is None or len(df) == 0:
+            return f"在 {city} 没有找到匹配的景点（分类: {categories or '不限'}）。"
+        results = df.to_dict("records")
+        _score_pois(results)
+        results.sort(key=lambda p: p.get("score", 0), reverse=True)
+        top = results[:15]
+        lines = []
+        for i, p in enumerate(top):
+            lat = p.get("latitude")
+            lng = p.get("longitude")
+            coord = f"({lat},{lng})" if lat is not None and lng is not None else "(无坐标)"
+            lines.append(f"{i+1}. {p['name']} {coord} ({p['category']}) ★{p['score']:.2f} | "
+                        f"历史访问:{int(p.get('hist_total',0)):,} | 环比:{p.get('growth_pct',0)}% | "
+                        f"上升:{p.get('is_hot_rising','?')}")
+        return "\n".join(lines)
+    except Exception as e:
+        return f"搜索失败: {str(e)[:300]}"
 
 
 @tool
 def search_pois(city: str, categories: str = "") -> str:
-    """搜索指定城市的景点池。返回 TOP 15 景点,含历史总访问、环比增长率、综合评分。
+    """搜索指定城市的景点池。返回 TOP 15 景点,含坐标、历史总访问、环比增长率、综合评分。
     当用户询问"推荐路线"或"规划行程"时,先用此工具获取景点列表,再用 generate_itinerary 生成行程。
     参数: city=城市名(如"北京"), categories=偏好类型(逗号分隔,如"文化场馆,自然风光",留空=不限)"""
-    return _search_pois_func.invoke({"city": city, "categories": categories})
+    return _search_pois_raw.invoke({"city": city, "categories": categories})
 
 
 @tool
@@ -119,7 +246,7 @@ def generate_itinerary(city: str, days: int, partner_label: str,
     """
     cat_text = ", ".join(categories) if categories else "不限"
 
-    # 质量检查
+    # 质量前置检查
     degrade = ""
     try:
         qr = run_quality_check("dws")
@@ -128,19 +255,18 @@ def generate_itinerary(city: str, days: int, partner_label: str,
     except Exception:
         pass
 
-    # 搜索景点
-    pois_text = _search_pois_func.invoke({"city": city,
-                                           "categories": cat_text if cat_text != "不限" else ""})
+    # 搜索景点池
+    pois_text = _search_pois_raw.invoke({"city": city,
+                                          "categories": cat_text if cat_text != "不限" else ""})
     if not pois_text or "没有找到" in pois_text:
         return f"在 {city} 没有找到匹配的景点(偏好: {cat_text})。"
 
-    # 距离聚类
-    from agent_2_itinerary.tools import parse_pois_for_cluster, cluster_pois
+    # 距离聚类 (多天行程时启用)
     cluster_info = ""
     if days > 1:
-        structured = parse_pois_for_cluster(pois_text)
+        structured = _parse_pois_for_cluster(pois_text)
         if structured:
-            clusters = cluster_pois(structured, days)
+            clusters = _cluster_pois(structured, days)
             lines = []
             for day_idx in sorted(clusters.keys()):
                 names = " → ".join(clusters[day_idx])
@@ -148,7 +274,7 @@ def generate_itinerary(city: str, days: int, partner_label: str,
             if lines:
                 cluster_info = "\n**距离聚类建议(基于景点坐标,优先采纳):**\n" + "\n".join(lines)
 
-    # LLM 生成行程 (单次调用,去掉verify循环加快速度)
+    # LLM 生成行程
     system_prompt = """你是旅游数据仓库的行程规划助手。基于景点池为游客生成行程。
 
 输出格式(3列表格):
@@ -182,5 +308,6 @@ def generate_itinerary(city: str, days: int, partner_label: str,
 
 
 # ─── 工具列表 ──────────────────────────────────────────────────
+# Agent 可调用的全部工具: 数据查询(3个) + 行程规划(2个)
 
-SQL_TOOLS = [run_query, describe_table, explore_table, search_pois, generate_itinerary]
+AGENT_TOOLS = [run_query, describe_table, explore_table, search_pois, generate_itinerary]

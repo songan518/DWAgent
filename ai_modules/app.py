@@ -15,7 +15,7 @@ footer { display: none !important; }
 .chatbot, .chatbot > div, .chatbot .messages, .chatbot .bubble-wrap { overflow-y: auto !important; min-height: 600px !important; }
 """
 
-from agent_1_sql.agent import get_agent as get_sql_agent
+from agent.agent import get_agent as get_sql_agent
 
 # 会话级 thread_id，持久化跨轮次记忆
 _session_thread_id = str(uuid.uuid4())[:8]

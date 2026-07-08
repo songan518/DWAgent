@@ -13,7 +13,7 @@ from langgraph.graph.message import add_messages
 from langgraph.checkpoint.memory import MemorySaver
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage, SystemMessage
 from common.llm_client import get_llm
-from .tools import SQL_TOOLS
+from .tools import AGENT_TOOLS
 
 MAX_ITERATIONS = 4
 
@@ -68,7 +68,7 @@ dws.dws_user_travel_month, dws.dws_attraction_travel_quarter, dws.dws_city_trave
 def node_agent(state: AgentState) -> AgentState:
     """Agent 节点: LLM with bound tools, 一步推理+决策"""
     llm = get_llm(temperature=0.1)
-    llm_with_tools = llm.bind_tools(SQL_TOOLS)
+    llm_with_tools = llm.bind_tools(AGENT_TOOLS)
 
     messages = [SystemMessage(content=SYSTEM_PROMPT)] + list(state.get("messages", []))
     resp = llm_with_tools.invoke(messages)
@@ -103,7 +103,7 @@ def node_act(state: AgentState) -> AgentState:
         tool_id = tc.get("id", "")
 
         # 查找并执行工具
-        for tool in SQL_TOOLS:
+        for tool in AGENT_TOOLS:
             if tool.name == tool_name:
                 try:
                     result = tool.invoke(tool_args)
