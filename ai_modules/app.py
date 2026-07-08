@@ -59,11 +59,8 @@ def chat_handler(message, history):
         yield "请输入问题"
         return
     agent = get_sql_agent()
-    parts = []
-    for status in agent.query_stream(message):
-        parts.append(status)
-        # 流式输出：每次 yield 完整的历史输出
-        yield "\n\n".join(parts)
+    for output in agent.query_stream(message):
+        yield output
 
 
 # ─── Tab 2: 路线推荐 ────────────────────────────────────────────

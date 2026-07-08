@@ -210,23 +210,39 @@ class SQLAgent:
     def query_stream(self, question: str, thread_id: str = "default"):
         state = {"user_question": question, "iteration": 0, "has_query": False,
                  "next_action": "agent", "messages": [HumanMessage(content=question)]}
+
+        thinking = []  # 收集思考过程, 最后放入折叠框
+        step = 0
         for chunk in self.graph.stream(state, config={"configurable": {"thread_id": thread_id}},
                                         stream_mode="updates"):
             for node_name, output in chunk.items():
                 msgs = output.get("messages", [])
                 for m in msgs:
-                    if hasattr(m, "content") and m.content:
-                        c = str(m.content)[:600]
-                        if node_name == "agent":
-                            if hasattr(m, "tool_calls") and m.tool_calls:
-                                for tc in m.tool_calls:
-                                    yield f"🔧 {tc.get('name','?')}: {json.dumps(tc.get('args',{}), ensure_ascii=False)[:300]}"
-                            else:
-                                yield str(m.content)[:600]
-                        elif node_name == "act":
-                            yield f"📊 结果: {c}"
-                        elif node_name == "answer":
-                            yield f"📊 {c}"
+                    if not hasattr(m, "content") or not m.content:
+                        continue
+                    c = str(m.content)
+                    if node_name == "agent":
+                        if hasattr(m, "tool_calls") and m.tool_calls:
+                            for tc in m.tool_calls:
+                                args_str = json.dumps(tc.get("args", {}), ensure_ascii=False)
+                                thinking.append(f"🔧 **{tc.get('name', '?')}** `{args_str}`")
+                                step += 1
+                                yield f"⏳ 步骤{step}: 调用 {tc.get('name', '?')}..."
+                    elif node_name == "act":
+                        # 工具结果 — 放入思考过程, 不截断
+                        short = c[:200] + ("..." if len(c) > 200 else "")
+                        thinking.append(f"   ↳ {short}")
+                    elif node_name == "answer":
+                        # 最终答案
+                        thinking_html = "<details open><summary>🔍 思考过程</summary>\n\n" + "\n\n".join(thinking) + "\n\n</details>\n\n"
+                        yield thinking_html + c
+                        return
+
+        # 如果循环结束但没有 answer 节点输出
+        if thinking:
+            thinking_html = "<details open><summary>🔍 思考过程</summary>\n\n" + "\n\n".join(thinking) + "\n\n</details>"
+            yield thinking_html
+        yield "(Agent 未生成最终回答)"
 
 
 _agent = None
