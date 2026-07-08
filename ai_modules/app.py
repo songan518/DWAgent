@@ -141,7 +141,7 @@ def create_app():
 
             with gr.Row():
                 category_dd = gr.Dropdown(
-                    choices=CATEGORY_TYPES, label="景点类型（留空=不限）", value=[], multiselect=True
+                    choices=CATEGORY_TYPES, label="景点类型", value=[], multiselect=True
                 )
 
             gen_btn = gr.Button("生成行程", variant="primary", size="lg")
