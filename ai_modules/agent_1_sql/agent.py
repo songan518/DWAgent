@@ -160,8 +160,9 @@ def node_plan(state: AgentState) -> AgentState:
 
     # ── done ──
     if decision.get("done"):
-        # 必须至少执行过 1 次工具调用才能说 done
-        if len(called) == 0:
+        # 必须至少执行过 1 次 run_query 才能说 done
+        has_query = any("run_query" in c for c in called)
+        if not has_query:
             state["messages"] = list(state.get("messages", [])) + [
                 HumanMessage(content="[强制] 必须先查询数据仓库才能回答。请选择工具开始查询。")
             ]
