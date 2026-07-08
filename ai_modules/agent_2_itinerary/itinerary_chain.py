@@ -94,7 +94,7 @@ class ItineraryAgent:
                    COALESCE(MAX(h.is_hot_rising), '无上期数据') AS is_hot_rising
             FROM dwd.dwd_poi_info p
             LEFT JOIN dws.dws_attraction_travel_quarter h
-              ON p.poi_id = h.poi_id AND h.travel_year = 2021
+              ON p.poi_id = h.poi_id
             WHERE {where}
             GROUP BY p.poi_id, p.name, p.city, p.category, p.latitude, p.longitude
             LIMIT {top_k * 3}
@@ -216,7 +216,7 @@ class ItineraryAgent:
             except (ValueError, TypeError):
                 ht = 0
             line = (f"{i + 1}. {name} ({cat}) {loc_str} ★{score:.2f}\n"
-                    f"   📊 2021年总访问: {ht:,}人次 | 最新环比: {growth_sign} | "
+                    f"   📊 历史总访问: {ht:,}人次 | 最新环比: {growth_sign} | "
                     f"热度上升: {hot_icon}")
             poi_lines.append(line)
         poi_list = "\n\n".join(poi_lines)
@@ -238,10 +238,10 @@ class ItineraryAgent:
 3. 输出必须严格使用以下 4 列表格格式，不允许其他格式
 
 数据来源说明（推荐理由中引用数据时使用这些表名）:
-- 📊 2021年总访问人次 → 来自 dws.dws_attraction_travel_quarter 表全年 SUM(visit_total_cnt)，过滤 travel_year=2021
+- 📊 历史总访问人次 → 来自 dws.dws_attraction_travel_quarter 表全部年份 SUM(visit_total_cnt)
 - 📈 最新季度环比 → 来自 dws.dws_attraction_travel_quarter 表 visit_cnt_growth_rate 字段
 - 🔥 热度上升 → 来自 dws.dws_attraction_travel_quarter 表 is_hot_rising 字段
-- ★ 综合评分 → 6:4加权：2021年总人次(60%) + 环比增长率(40%，负增长取0)，min-max归一化后加权求和
+- ★ 综合评分 → 6:4加权：历史总人次(60%) + 环比增长率(40%，负增长取0)，min-max归一化后加权求和
 - 🏷 景点分类 → 来自 dwd.dwd_poi_info 表 category 字段
 
 景点按综合评分降序排列，评分越高的景点越值得优先推荐。
