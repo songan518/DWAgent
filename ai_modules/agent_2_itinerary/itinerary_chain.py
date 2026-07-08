@@ -89,20 +89,22 @@ class ItineraryAgent:
         sql = f"""
             SELECT p.poi_id, p.name, p.city, p.category,
                    p.latitude, p.longitude,
-                   COALESCE(MAX(h.visit_total_cnt), 0) AS visit_total_cnt,
+                   COALESCE(SUM(h.visit_total_cnt), 0) AS hist_total,
                    ROUND(COALESCE(MAX(h.visit_cnt_growth_rate), 0) * 100, 1) AS growth_pct,
                    COALESCE(MAX(h.is_hot_rising), '无上期数据') AS is_hot_rising
             FROM dwd.dwd_poi_info p
             LEFT JOIN dws.dws_attraction_travel_quarter h
-              ON p.poi_id = h.poi_id
+              ON p.poi_id = h.poi_id AND h.travel_year = 2021
             WHERE {where}
             GROUP BY p.poi_id, p.name, p.city, p.category, p.latitude, p.longitude
-            ORDER BY visit_total_cnt DESC
-            LIMIT {top_k}
+            LIMIT {top_k * 3}
         """
         try:
             df = query(sql)
-            return df.to_dict("records")
+            results = df.to_dict("records")
+            self._score_pois(results)
+            results.sort(key=lambda p: p.get("score", 0), reverse=True)
+            return results[:top_k]
         except Exception as e:
             print(f"[Itinerary] Search error: {e}")
             return []
@@ -138,6 +140,23 @@ class ItineraryAgent:
             return ", ".join(parts) if parts else "暂无数据"
         except Exception:
             return str(map_str)
+
+    @staticmethod
+    def _score_pois(pois):
+        """6:4 打分：历史总人次(60%) + 环比增长率(40%)，负增长不扣分"""
+        if not pois:
+            return
+        hist_max = max((p.get("hist_total", 0) or 0) for p in pois)
+        growth_vals = [max((p.get("growth_pct", 0) or 0), 0) for p in pois]
+        growth_max = max(growth_vals) if growth_vals else 1
+        for p in pois:
+            hist = (p.get("hist_total") or 0)
+            growth = max((p.get("growth_pct") or 0), 0)
+            hist_norm = hist / hist_max if hist_max > 0 else 0
+            growth_norm = growth / growth_max if growth_max > 0 else 0
+            p["score"] = round(0.6 * hist_norm + 0.4 * growth_norm, 3)
+            p["hist_total"] = int(hist)
+            p["growth_pct"] = float(growth)
 
     def _cluster_pois(self, pois, days):
         """贪心聚类：将景点按距离分组，优先把相邻景点放在同一天"""
@@ -184,19 +203,20 @@ class ItineraryAgent:
             cat = p.get("category", "未知")
             lat = p.get("latitude")
             lng = p.get("longitude")
-            visit_cnt = p.get("visit_total_cnt", 0)
+            hist = p.get("hist_total", 0)
             growth = p.get("growth_pct", 0)
+            score = p.get("score", 0)
             hot = p.get("is_hot_rising", "无上期数据")
 
             loc_str = f"📍 ({lat}, {lng})" if lat is not None and lng is not None else ""
             growth_sign = f"+{growth}%" if growth > 0 else f"{growth}%"
             hot_icon = "✅" if hot == "是" else ("📉" if hot == "否" else "⚪")
             try:
-                vc = int(visit_cnt)
+                ht = int(hist)
             except (ValueError, TypeError):
-                vc = 0
-            line = (f"{i + 1}. {name} ({cat}) {loc_str}\n"
-                    f"   📊 访问人次: {vc:,} | 环比增长: {growth_sign} | "
+                ht = 0
+            line = (f"{i + 1}. {name} ({cat}) {loc_str} ★{score:.2f}\n"
+                    f"   📊 2021年总访问: {ht:,}人次 | 最新环比: {growth_sign} | "
                     f"热度上升: {hot_icon}")
             poi_lines.append(line)
         poi_list = "\n\n".join(poi_lines)
@@ -218,10 +238,13 @@ class ItineraryAgent:
 3. 输出必须严格使用以下 4 列表格格式，不允许其他格式
 
 数据来源说明（推荐理由中引用数据时使用这些表名）:
-- 📊 访问人次 → 来自 dws.dws_attraction_travel_quarter 表的 visit_total_cnt 字段
-- 📈 环比增长 → 来自 dws.dws_attraction_travel_quarter 表的 visit_cnt_growth_rate 字段
-- 🔥 热度上升 → 来自 dws.dws_attraction_travel_quarter 表的 is_hot_rising 字段
-- 🏷 景点分类 → 来自 dwd.dwd_poi_info 表的 category 字段
+- 📊 2021年总访问人次 → 来自 dws.dws_attraction_travel_quarter 表全年 SUM(visit_total_cnt)，过滤 travel_year=2021
+- 📈 最新季度环比 → 来自 dws.dws_attraction_travel_quarter 表 visit_cnt_growth_rate 字段
+- 🔥 热度上升 → 来自 dws.dws_attraction_travel_quarter 表 is_hot_rising 字段
+- ★ 综合评分 → 6:4加权：2021年总人次(60%) + 环比增长率(40%，负增长取0)，min-max归一化后加权求和
+- 🏷 景点分类 → 来自 dwd.dwd_poi_info 表 category 字段
+
+景点按综合评分降序排列，评分越高的景点越值得优先推荐。
 
 输出格式（唯一格式，不得添加额外文字）:
 ## Day N: 主题
