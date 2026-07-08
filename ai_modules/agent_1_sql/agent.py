@@ -48,8 +48,9 @@ SYSTEM_PROMPT = """你是旅游数据仓库的 SQL 查询系统，不是聊天�
 {"ask_user": true, "question": "追问内容", "options": ["A) 选项1", "B) 选项2"]}
 
 规则:
+- describe_table 只用来了解表结构，了解后必须用 run_query 获取实际数据
 - 必须至少执行一次 run_query 才能说 done
-- 不要重复完全相同的工具调用
+- 不要重复完全相同的工具调用（同一表 describe 一次够了）
 - SQL 报错 → 分析原因，修正重试
 - 结果为空 → 检查条件，尝试放宽
 
