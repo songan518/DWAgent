@@ -211,8 +211,11 @@ class SQLAgent:
         state = {"user_question": question, "iteration": 0, "has_query": False,
                  "next_action": "agent", "messages": [HumanMessage(content=question)]}
 
-        thinking = []  # 收集思考过程, 最后放入折叠框
+        yield "⏳ 正在分析问题..."
+
+        thinking = []
         step = 0
+        final_answer = ""
         for chunk in self.graph.stream(state, config={"configurable": {"thread_id": thread_id}},
                                         stream_mode="updates"):
             for node_name, output in chunk.items():
@@ -225,24 +228,25 @@ class SQLAgent:
                         if hasattr(m, "tool_calls") and m.tool_calls:
                             for tc in m.tool_calls:
                                 args_str = json.dumps(tc.get("args", {}), ensure_ascii=False)
-                                thinking.append(f"🔧 **{tc.get('name', '?')}** `{args_str}`")
+                                tool_info = f"🔧 {tc.get('name', '?')}: {args_str}"
+                                thinking.append(tool_info)
                                 step += 1
-                                yield f"⏳ 步骤{step}: 调用 {tc.get('name', '?')}..."
+                                yield f"⏳ 步骤{step}: {tc.get('name', '?')}..."
                     elif node_name == "act":
-                        # 工具结果 — 放入思考过程, 不截断
-                        short = c[:200] + ("..." if len(c) > 200 else "")
+                        short = c[:300] + ("..." if len(c) > 300 else "")
                         thinking.append(f"   ↳ {short}")
                     elif node_name == "answer":
-                        # 最终答案
-                        thinking_html = "<details open><summary>🔍 思考过程</summary>\n\n" + "\n\n".join(thinking) + "\n\n</details>\n\n"
-                        yield thinking_html + c
-                        return
+                        final_answer = c
 
-        # 如果循环结束但没有 answer 节点输出
+        # 拼装最终输出: 思考过程 + 结果
         if thinking:
-            thinking_html = "<details open><summary>🔍 思考过程</summary>\n\n" + "\n\n".join(thinking) + "\n\n</details>"
-            yield thinking_html
-        yield "(Agent 未生成最终回答)"
+            think_section = "--- 思考过程 ---\n" + "\n".join(thinking)
+            yield think_section
+
+        if final_answer:
+            yield f"--- 结果 ---\n\n{final_answer}"
+        else:
+            yield "(Agent 未生成最终回答)"
 
 
 _agent = None
