@@ -207,6 +207,8 @@ class SQLAgent:
     def query(self, question: str, thread_id: str = "default") -> dict:
         state = {"user_question": question, "iteration": 0, "has_data": False,
                  "next_action": "agent", "messages": [HumanMessage(content=question)]}
+        try:
+            result = self.graph.invoke(state, config={"configurable": {"thread_id": thread_id}})
             for msg in reversed(result.get("messages", [])):
                 if isinstance(msg, AIMessage) and msg.content and not msg.tool_calls:
                     return {"answer": msg.content}
