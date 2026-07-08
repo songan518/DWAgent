@@ -73,9 +73,14 @@ def chat_handler(message, history):
 
 # ─── Tab 2: 路线推荐 ────────────────────────────────────────────
 
+_itin_first_run = True
+
 def itinerary_handler(city, days, partner_label, partner_sub, categories):
-    yield "⏳ 首次生成行程较慢，正在查询景点数据（约需 10-30 秒）..."
-    time.sleep(0.1)  # 让 Gradio 先渲染提示
+    global _itin_first_run
+    if _itin_first_run:
+        yield "⏳ 首次生成行程较慢，正在查询景点数据（约需 10-30 秒）..."
+        time.sleep(0.1)
+        _itin_first_run = False
     if not city:
         yield "请选择一个城市"
         return
