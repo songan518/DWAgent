@@ -16,7 +16,7 @@ from langchain_core.messages import AIMessage, HumanMessage
 from common.llm_client import get_llm
 from .tools import SQL_TOOLS
 
-MAX_ITERATIONS = 5
+MAX_ITERATIONS = 8
 
 
 # ─── State ───────────────────────────────────────────────────
@@ -174,22 +174,31 @@ def node_plan(state: AgentState) -> AgentState:
         return state
 
     # ── tool ──
-    # 兼容两种 LLM 输出格式:
-    #   {"tool": "xxx", "params": {...}}   ← 期望格式
-    #   {"action": "xxx", "table_name": "yyy"} ← LLM 常见变体
+    # 兼容多种 LLM 输出格式:
+    #   {"tool": "xxx", "params": {...}}        ← 期望格式
+    #   {"action": "xxx", "table_name": "yyy"}   ← qwen-max 变体
+    #   {"action": "describe_table"}              ← qwen3.7-max 变体(无参数!)
     tool = decision.get("tool") or decision.get("action", "")
     params = decision.get("params") or {}
-    # 如果 params 为空但 decision 里有已知参数名, 直接提取
+    # 从 decision 顶层提取已知参数名
     KNOWN_PARAMS = {"table_name", "sql", "query", "table", "name", "column"}
-    if not params:
-        params = {k: v for k, v in decision.items()
-                  if k in KNOWN_PARAMS and v is not None}
+    for k in KNOWN_PARAMS:
+        if k in decision and decision[k] is not None:
+            params[k] = decision[k]
     reason = decision.get("reason", "")
 
     if not tool:
-        # LLM 没有给出有效工具名 → 不是 answer，是格式问题，重试
         state["messages"] = list(state.get("messages", [])) + [
-            HumanMessage(content=f"[格式错误] 请返回有效的 JSON 工具调用，包含 tool/action 字段。你的输出: {json.dumps(decision, ensure_ascii=False)[:200]}")
+            HumanMessage(content=f"[格式错误] 请返回有效的 JSON 工具调用。你的输出: {json.dumps(decision, ensure_ascii=False)[:200]}")
+        ]
+        state["iteration"] = i + 1
+        state["next_action"] = "plan"
+        return state
+
+    # 参数缺失 → 提示补充
+    if not params and tool in ("describe_table", "explore_table", "run_query"):
+        state["messages"] = list(state.get("messages", [])) + [
+            HumanMessage(content=f"[参数缺失] 调用 {tool} 需要参数。describe_table/explore_table 需要 table_name，run_query 需要 sql。请补充参数后重试。")
         ]
         state["iteration"] = i + 1
         state["next_action"] = "plan"

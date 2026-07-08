@@ -23,14 +23,14 @@ def get_llm(temperature: float = 0.1):
 
     from langchain_openai import ChatOpenAI
     _llm_instance = ChatOpenAI(
-        model="qwen-max",
+        model="qwen3.7-max",
         api_key=api_key,
         base_url="https://dashscope.aliyuncs.com/compatible-mode/v1",
         temperature=temperature,
         timeout=60,
         max_retries=2,
     )
-    print(f"[llm_client] LLM ready: qwen-max @ DashScope")
+    print(f"[llm_client] LLM ready: qwen3.7-max @ DashScope")
     return _llm_instance
 
 
