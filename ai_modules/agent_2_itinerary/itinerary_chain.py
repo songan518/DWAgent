@@ -136,7 +136,9 @@ class ItineraryAgent:
         if not pois or days <= 0:
             return {}
         valid = [p for p in pois
-                 if p.get("latitude") is not None and p.get("longitude") is not None]
+                 if p.get("latitude") is not None and p.get("longitude") is not None
+                 and not (isinstance(p.get("latitude"), float) and math.isnan(p.get("latitude")))
+                 and not (isinstance(p.get("longitude"), float) and math.isnan(p.get("longitude")))]
         if len(valid) < 2:
             return {0: [p["name"] for p in pois]}
 
