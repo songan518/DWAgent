@@ -10,9 +10,9 @@ sys.path.insert(0, str(Path(__file__).parent))
 import gradio as gr
 
 CSS = """
-.gradio-container { max-width: 1400px !important; margin: auto !important; }
+.gradio-container { max-width: 100% !important; margin: auto !important; padding: 0 20px !important; }
 footer { display: none !important; }
-.chatbot, .chatbot > div, .chatbot .messages, .chatbot .bubble-wrap { overflow-y: auto !important; }
+.chatbot, .chatbot > div, .chatbot .messages, .chatbot .bubble-wrap { overflow-y: auto !important; min-height: 600px !important; }
 """
 
 from agent_1_sql.agent import get_agent as get_sql_agent
@@ -106,7 +106,7 @@ def create_app():
             gr.Markdown("用中文问数仓，Agent 自动生成 SQL 并返回结果。点击示例快速体验")
             gr.ChatInterface(
                 fn=chat_handler,
-                chatbot=gr.Chatbot(height=650),
+                chatbot=gr.Chatbot(height=750),
                 textbox=gr.Textbox(
                     placeholder="例如：2021年Q3热度上升最快的5个景点是哪些？",
                     container=False,

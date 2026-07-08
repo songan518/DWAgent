@@ -187,7 +187,12 @@ def node_plan(state: AgentState) -> AgentState:
     reason = decision.get("reason", "")
 
     if not tool:
-        state["next_action"] = "answer"
+        # LLM 没有给出有效工具名 → 不是 answer，是格式问题，重试
+        state["messages"] = list(state.get("messages", [])) + [
+            HumanMessage(content=f"[格式错误] 请返回有效的 JSON 工具调用，包含 tool/action 字段。你的输出: {json.dumps(decision, ensure_ascii=False)[:200]}")
+        ]
+        state["iteration"] = i + 1
+        state["next_action"] = "plan"
         return state
 
     # 去重
