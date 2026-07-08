@@ -59,7 +59,7 @@ SYSTEM_PROMPT = """你是数据仓库质量审查专家 Agent。你负责检查�
 - dwd_poi_info: poi_id, name, city, category, label
 - dwd_user_travel_sequence_info: blog_id, trip_id, travel_date, poi_id
 - dws_attraction_travel_quarter: poi_id, visit_total_cnt, visit_cnt_growth_rate, is_hot_rising
-- ads_user_portrait: blog_id, user_level, user_status
+- ads_user_portrait: blog_id, total_trips, total_spots, favorite_city, favorite_category, favorite_partner
 """
 
 

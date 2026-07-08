@@ -40,15 +40,14 @@ SYSTEM_PROMPT = """你是旅游数据仓库的 SQL 分析专家。你有三个�
 ## 数据知识
 
 - 时间范围: 2011-2021年，ads 表仅2021年Q1-Q4
-- user_level: 高频(年均>=3次) / 中频(年均>=1) / 低频(<1)
-- user_status: 活跃(最后出行<=365天) / 流失(>365天)，基准时间 2022-01-01
 - is_hot_rising: 环比增长率>0.3为"是"
+- 注意: blog_id 是游记ID非用户ID，不存在用户维度，不要用 user_level/user_status
 - 景点分类: 主题游乐/文化场馆/历史人文古迹/都市地标/都市休闲/乡村生态/自然风光/未分类/其他景点
 - travel_partners: Solo / Friend(s) / Family member(s) / Couple / Unrecorded
 
 ## Spark SQL 注意事项
 - array/map 列用 explode 时必须子查询，不能直接在 GROUP BY 上 explode
-  正确: SELECT category, COUNT(*) FROM (SELECT explode(favorite_category) AS category FROM ads.ads_user_portrait WHERE user_level='高频') t GROUP BY category
+  正确: SELECT category, COUNT(*) FROM (SELECT explode(favorite_category) AS category FROM ads.ads_user_portrait) t GROUP BY category
 - 中文字段值用单引号: WHERE city='北京市'
 """
 
@@ -64,8 +63,7 @@ class SQLReactAgent:
 
     # ─── 层次推断关键词 ─────────────────────────────────────
     LAYER_KW = {
-        'ads': ['用户画像', 'user_level', 'user_status', '高频', '中频', '低频',
-                 '活跃', '流失', 'top50', 'top10', '城市排名'],
+        'ads': ['用户画像', 'favorite', 'top50', 'top10', '城市排名'],
         'dwd': ['景点', 'poi', 'category', '分类', '文化场馆', '自然风光', 'label',
                  '原始明细', '清洗', '出行明细'],
         'dws': ['热度', 'rising', '季度', '环比', '增长率', '汇总', '宽表', '月度'],
@@ -267,7 +265,7 @@ if __name__ == "__main__":
     agent = get_agent()
     for q in [
         "2021年Q3热度上升最快的5个景点是哪些？",
-        "高频用户最偏爱哪些景点类型？",
+        "2021年哪些景点类型最受欢迎？",
     ]:
         print(f"\n{'='*60}")
         print(f"Q: {q}")

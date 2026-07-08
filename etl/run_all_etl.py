@@ -228,28 +228,12 @@ def run_ads(spark):
         withColumn("rank", F.dense_rank().over(Window.partitionBy("blog_id").orderBy(F.col("total_cnt").desc()))).\
         filter(F.col("rank") == 1).groupby("blog_id").agg(F.collect_list("partner").alias("favorite_partner"))
 
-    current_time = "2022-01-01"
-    df_status = df_base.select("blog_id", "last_trip_date").\
-        withColumn("days_since_last_trip", F.datediff(F.lit(current_time), F.col("last_trip_date"))).\
-        withColumn("user_status", F.when(F.col("days_since_last_trip") > 365, "流失").otherwise("活跃")).\
-        select("blog_id", "user_status")
-
-    df_level = df_base.select("blog_id", "total_trips", "active_years").\
-        withColumn("avg_trip_per_year",
-            F.when(F.col("active_years") > 0, F.col("total_trips") / F.col("active_years")).otherwise(0)).\
-        withColumn("user_level",
-            F.when(F.col("avg_trip_per_year") >= 3, "高频")
-            .when(F.col("avg_trip_per_year") >= 1, "中频").otherwise("低频")).\
-        select("blog_id", "user_level")
-
+    # user_level 和 user_status 已移除：源数据 blog_id 为游记ID非用户ID，无法做用户分层
     df_final = df_base.join(df_city, on="blog_id", how="left").\
         join(df_cate, on="blog_id", how="left").\
         join(df_partner, on="blog_id", how="left").\
-        join(df_status, on="blog_id", how="left").\
-        join(df_level, on="blog_id", how="left").\
         select("blog_id", "total_trips", "total_spots",
-               "favorite_city", "favorite_category", "favorite_partner",
-               "user_level", "user_status")
+               "favorite_city", "favorite_category", "favorite_partner")
     df_final.write.mode("overwrite").saveAsTable("ads.ads_user_portrait")
     print(f"    Total: {df_final.count()} rows")
     df_user.unpersist()

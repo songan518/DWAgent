@@ -1,13 +1,11 @@
 create external table if not exists ads.ads_user_portrait(
-    blog_id            string comment "用户id",
+    blog_id            string comment "游记id",
     total_trips        int comment "总出行次数",
     total_spots        int comment "总游览景点数",
     favorite_city      array<string> comment "最常去的城市",
     favorite_category  array<string> comment "最偏好的景点类型",
-    favorite_partner   array<string> comment "最爱的同伴类型",
-    user_level         string comment "活跃等级：高频/中频/低频",
-    user_status        string comment "用户状态：活跃/流失"
-)comment "ads层-用户画像表"
+    favorite_partner   array<string> comment "最爱的同伴类型"
+)comment "ads层-游记画像表"
 stored as parquet;
 
 --ads层-热门景点排行榜

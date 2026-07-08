@@ -8,8 +8,6 @@
 | **Agent 2** 路线推荐 | 独立 Agent | ✅ ReAct | ✅ Tab 2 | `get_agent().recommend(...)` |
 | **质量监控** | Tool | ❌ | ❌ 内部调用 | `run_quality_check(layer)` |
 
-> **关于质量检查 Tab**: Gradio 中保留一个独立的"质量检查"Tab，仅用于调试和演示。生产环境下该功能通过 Agent 1/2 内部自动调用触发，不暴露给用户。保留的原因是面试时可以直接展示数据质量检查能力和 LangGraph 状态机的使用。
-
 ---
 
 ## Agent 1: SQL 数据分析 Agent
@@ -36,6 +34,29 @@ query(question)
   → 任何步骤结果为空: 检查条件 → 建议放宽
   → 思考过程折叠展示
 ```
+
+### 流式输出（提升用户体验）
+
+`chat_handler` 改为 generator，逐步 yield 状态消息，让用户看到 Agent"正在工作"：
+
+```
+用户输入问题
+  → yield "📋 正在分析问题..."
+  → _classify + _infer_layer
+  → yield "📋 复杂度: {中等}, 目标层: {ads}"
+  → yield "🔍 正在检查 {ads} 层数据质量..."
+  → run_quality_check
+  → yield "🔍 质量检查: {PASS}"
+  → yield "🧠 Agent 正在思考..."
+  → self._agent.stream() — 逐块输出工具调用
+  → yield "📊 正在生成结论..."
+  → yield 最终回答
+```
+
+实现方式：
+- `SQLReactAgent.query_stream()` — 新增 generator，用 `self._agent.stream(stream_mode="updates")` 获取中间状态
+- `chat_handler` — 改为 generator，for 循环消费 `query_stream()`，每步 yield 到前端
+- 前端 `gr.ChatInterface` 自动支持 generator，每条消息逐步追加显示
 
 ### 前置质量检查
 

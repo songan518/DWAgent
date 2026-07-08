@@ -99,7 +99,7 @@ _KEY_COLS = {
             "dwd.dwd_user_travel_sequence_info": ["blog_id", "travel_date", "poi_id"]},
     "dws": {"dws.dws_attraction_travel_quarter": ["poi_id", "name", "city"],
             "dws.dws_city_travel_quarter": ["city"]},
-    "ads": {"ads.ads_user_portrait": ["blog_id", "user_level", "user_status"],
+    "ads": {"ads.ads_user_portrait": ["blog_id"],
             "ads.ads_top50_attractions_last_year": ["poi_id", "year_quarter"],
             "ads.ads_city_top10_last_year": ["city", "year_quarter"]},
 }

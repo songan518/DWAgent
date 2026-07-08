@@ -102,27 +102,6 @@ def parse_etl_business_rules() -> list[Document]:
 
     # 业务规则定义（关键词 → 提取模式）
     rule_patterns = {
-        "user_level": {
-            "keywords": ["高频", "中频", "低频", "user_level", "avg_trip_per_year"],
-            "title": "用户分层规则 (user_level)",
-            "content": (
-                "用户活跃等级分为三级:\n"
-                "- 高频: 年均出行次数 >= 3 次\n"
-                "- 中频: 年均出行次数 >= 1 次 且 < 3 次\n"
-                "- 低频: 年均出行次数 < 1 次\n"
-                "计算方式: 总出行次数 / 活跃年数"
-            )
-        },
-        "user_status": {
-            "keywords": ["流失", "活跃", "user_status", "days_since_last_trip", "datediff"],
-            "title": "用户状态规则 (user_status)",
-            "content": (
-                "用户状态分为两种:\n"
-                "- 活跃: 最后一次出行距今 <= 365天\n"
-                "- 流失: 最后一次出行距今 > 365天\n"
-                "计算基准: 当前时间为 2022-01-01"
-            )
-        },
         "hot_rising": {
             "keywords": ["is_hot_rising", "热度上升", "visit_cnt_growth_rate", "0.3", "环比"],
             "title": "热度上升标识规则 (is_hot_rising)",
@@ -231,16 +210,12 @@ def create_fewshot_examples() -> list[Document]:
             "sql": "SELECT name, city, visit_cnt_growth_rate, rank FROM ads.ads_top50_attractions_last_year WHERE year_quarter='2021Q3' AND is_hot_rising='是' ORDER BY rank LIMIT 5"
         },
         {
-            "q": "高频用户最偏爱哪些景点类型？",
-            "sql": "SELECT explode(favorite_category) AS category, COUNT(*) AS user_cnt FROM ads.ads_user_portrait WHERE user_level='高频' GROUP BY category ORDER BY user_cnt DESC"
+            "q": "2021年哪些景点类型最受欢迎？",
+            "sql": "SELECT explode(favorite_category) AS category, COUNT(*) AS cnt FROM ads.ads_user_portrait GROUP BY category ORDER BY cnt DESC"
         },
         {
             "q": "2021年各季度排名第一的城市是什么？",
             "sql": "SELECT year_quarter, city, visit_trip_cnt FROM ads.ads_city_top10_last_year WHERE rank=1 ORDER BY year_quarter"
-        },
-        {
-            "q": "有多少用户处于流失状态？",
-            "sql": "SELECT user_status, COUNT(*) AS cnt FROM ads.ads_user_portrait GROUP BY user_status"
         },
         {
             "q": "北京有哪些文化场馆类的景点？",

@@ -15,9 +15,9 @@ INDEX_DIR = Path(__file__).parent / "faiss_index"
 
 # 字段速查表（LLM 直接引用，避免生成不存在的列名）
 TABLE_SCHEMAS = """
-=== ads.ads_user_portrait (用户画像) ===
+=== ads.ads_user_portrait (游记画像) ===
   blog_id, total_trips, total_spots, favorite_city(array), favorite_category(array),
-  favorite_partner(array), user_level(高频/中频/低频), user_status(活跃/流失)
+  favorite_partner(array)
 
 === ads.ads_top50_attractions_last_year (景点Top50) ===
   year_quarter, poi_id, name, city, category, visit_total_cnt,
@@ -87,10 +87,9 @@ class SQLAgent:
         return f"""你是旅游数据仓库 SQL 专家。数据分四层：ods(原始)、dwd(清洗明细)、dws(汇总)、ads(报表)。
 
 关键业务规则：
-- user_level: 高频(年均>=3次) / 中频(年均>=1) / 低频(<1)
-- user_status: 活跃(当前-最后出行<=365天) / 流失(>365天), 当前时间2022-01-01
 - is_hot_rising: 环比增长率>0.3为"是", <=0.3为"否", 无上期为"无上期数据"
 - *** 数据时间范围仅限 2011-2021年！！！不存在2022年及之后的数据 ***
+- 注意: blog_id 是游记ID非用户ID，不存在用户维度，不要用 user_level/user_status
 - ads_city_top10_last_year 和 ads_top50_attractions_last_year 仅有2021年Q1-Q4的数据
 - 季度列名year_quarter格式如2021Q1，不要查询2021Q1之前或之后的数据
 - travel_partners: Friend(s)/Family member(s)/Solo/Couple/Unrecorded
@@ -98,8 +97,8 @@ class SQLAgent:
 
 Spark SQL 语法注意：
 - array/map 列用 explode() 时必须先子查询，不能直接在 GROUP BY 上 explode
-  正确: SELECT category, COUNT(*) FROM (SELECT explode(favorite_category) AS category FROM ads.ads_user_portrait WHERE user_level='高频') t GROUP BY category
-  或: SELECT category, COUNT(*) FROM ads.ads_user_portrait LATERAL VIEW explode(favorite_category) t AS category WHERE user_level='高频' GROUP BY category
+  正确: SELECT category, COUNT(*) FROM (SELECT explode(favorite_category) AS category FROM ads.ads_user_portrait) t GROUP BY category
+  或: SELECT category, COUNT(*) FROM ads.ads_user_portrait LATERAL VIEW explode(favorite_category) t AS category GROUP BY category
   错误: SELECT explode(favorite_category) AS category, COUNT(*) ... GROUP BY category
 
 {context}
@@ -110,7 +109,7 @@ Spark SQL 语法注意：
 
 请返回一条 SELECT 语句。要求:
 1. 只使用上面列出的列名，不要编造列名
-2. 中文字段值用单引号: WHERE user_level='高频'
+2. 中文字段值用单引号: WHERE city='北京市'
 3. 默认 LIMIT 100
 4. 只输出 SELECT 语句，不要解释
 """

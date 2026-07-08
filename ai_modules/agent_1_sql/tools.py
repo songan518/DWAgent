@@ -7,7 +7,7 @@ from common.hive_connector import query
 # ─── 表结构速查 ──────────────────────────────────────────────
 
 _TABLE_INFO = {
-    "ads.ads_user_portrait": "用户画像: blog_id, total_trips, total_spots, favorite_city(array), favorite_category(array), favorite_partner(array), user_level(高频/中频/低频), user_status(活跃/流失)",
+    "ads.ads_user_portrait": "游记画像: blog_id, total_trips, total_spots, favorite_city(array), favorite_category(array), favorite_partner(array)",
     "ads.ads_top50_attractions_last_year": "景点Top50: year_quarter, poi_id, name, city, category, visit_total_cnt, top_partner(array), rank, is_hot_rising, visit_cnt_growth_rate",
     "ads.ads_city_top10_last_year": "城市Top10: year_quarter, city, visit_trip_cnt, unique_attraction_cnt, top_partner(array), rank, is_hot_rising",
     "dwd.dwd_poi_info": "景点明细: poi_id, name, city, label(array), category(主题游乐/文化场馆/历史人文古迹/都市地标/都市休闲/乡村生态/自然风光/未分类/其他景点), latitude, longitude",

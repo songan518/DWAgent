@@ -42,7 +42,7 @@ KEY_COLUMNS = {
     "dws.dws_user_travel_month": ["blog_id"],
     "dws.dws_attraction_travel_quarter": ["poi_id", "name", "city"],
     "dws.dws_city_travel_quarter": ["city"],
-    "ads.ads_user_portrait": ["blog_id", "user_level", "user_status"],
+    "ads.ads_user_portrait": ["blog_id"],
     "ads.ads_top50_attractions_last_year": ["poi_id", "year_quarter"],
     "ads.ads_city_top10_last_year": ["city", "year_quarter"],
 }
