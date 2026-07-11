@@ -1,0 +1,6 @@
+# Hive 连接配置
+namenode_host: namenode
+metastore_uri: thrift://hive-metastore:9083
+warehouse_dir: hdfs://namenode:8020/warehouse
+query_timeout: 120
+max_rows: 200

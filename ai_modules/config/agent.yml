@@ -1,0 +1,3 @@
+model_name: qwen3.7-max
+temperature: 0.1
+max_iterations: 6

@@ -1,81 +1,57 @@
-"""
-旅游数据仓库 · 智能助手
-"""
-import sys, uuid
-from pathlib import Path
+import time
 
-sys.path.insert(0, str(Path(__file__).parent))
+import streamlit as st
+from agent.react_agent import ReactAgent
 
-import gradio as gr
+# 页面配置
+st.set_page_config(page_title="旅游数据仓库 智能助手", layout="wide")
 
-CSS = """
-.gradio-container { max-width: 100% !important; width: 100% !important; margin: 0 !important; padding: 10px 30px !important; }
-footer { display: none !important; }
-.contain { max-width: 100% !important; }
-.chatbot, .chatbot > div, .chatbot .messages, .chatbot .bubble-wrap { overflow-y: auto !important; min-height: 600px !important; }
-"""
+# 标题
+st.title("旅游数据仓库 · 智能助手")
+st.divider()
 
-from agent.agent import get_agent as get_sql_agent
+# 示例问题
+with st.expander("示例问题"):
+    st.markdown("""
+    - 2021年Q3热度上升最快的5个景点是哪些？
+    - 2021年哪些景点类型最受欢迎？
+    - 2021年各季度排名第一的城市是哪个？
+    - 北京市有哪些文化场馆类的景点？
+    - 三亚市2021年各季度访问人次是多少？
+    - 帮我规划北京3日游，家庭出行，偏好历史人文
+    """)
 
-# 会话级 thread_id，持久化跨轮次记忆
-_session_thread_id = str(uuid.uuid4())[:8]
-def init_agents():
-    status = {}
-    try:
-        sa = get_sql_agent()
-        status["sql_ok"] = True
-    except Exception as e:
-        status["sql_ok"] = False
-        status["sql_error"] = str(e)
-    return status
+# 初始化 agent
+if "agent" not in st.session_state:
+    st.session_state["agent"] = ReactAgent()
 
+# 初始化消息记录
+if "message" not in st.session_state:
+    st.session_state["message"] = []
 
-# ─── Tab 1: AI 查数 ────────────────────────────────────────────
+# 渲染历史消息
+for message in st.session_state["message"]:
+    st.chat_message(message["role"]).write(message["content"])
 
-SQL_EXAMPLES = [
-    "2021年Q3热度上升最快的5个景点是哪些？",
-    "2021年哪些景点类型最受欢迎？",
-    "2021年各季度排名第一的城市是哪个？",
-    "北京市有哪些文化场馆类的景点？",
-    "三亚市2021年各季度访问人次是多少？",
-    "哪些城市的景点数量最多？",
-]
+# 用户输入
+prompt = st.chat_input(placeholder="在此输入问题...")
 
+if prompt:
+    st.chat_message("user").write(prompt)
+    st.session_state["message"].append({"role": "user", "content": prompt})
 
-def chat_handler(message, history):
-    if not message or not message.strip():
-        yield "请输入问题"
-        return
-    agent = get_sql_agent()
-    for output in agent.query_stream(message, thread_id=_session_thread_id):
-        yield output
+    response_messages = []
+    with st.spinner("思考中..."):
+        res_stream = st.session_state["agent"].execute_stream(prompt)
 
+        def capture(generator, cache_list):
+            for chunk in generator:
+                cache_list.append(chunk)
 
-# ─── 构建 UI ────────────────────────────────────────────────────
+                for char in chunk:
+                    time.sleep(0.01)
+                    yield char
 
-def create_app():
-    with gr.Blocks(title="旅游数据仓库 智能助手") as demo:
-        gr.Markdown("# 旅游数据仓库 · 智能助手")
-
-        gr.ChatInterface(
-            fn=chat_handler,
-            chatbot=gr.Chatbot(height=750),
-            textbox=gr.Textbox(
-                placeholder="在此输入问题...",
-                container=False,
-            ),
-            examples=SQL_EXAMPLES,
-            title="",
-        )
-
-    return demo
-
-
-if __name__ == "__main__":
-    print("=" * 60)
-    print("Initializing agents...")
-    status = init_agents()
-    print(f"  SQL Agent: {'OK' if status['sql_ok'] else 'FAIL'}")
-    print("=" * 60)
-    app = create_app()
-    app.launch(server_name="0.0.0.0", server_port=7860, share=False, css=CSS)
+        st.chat_message("assistant").write_stream(capture(res_stream, response_messages))
+        st.session_state["message"].append({"role": "assistant", "content": response_messages[-1]})
+        st.rerun()

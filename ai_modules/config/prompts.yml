@@ -1,0 +1,2 @@
+query_prompt_path: prompts/query_prompt.txt
+itinerary_prompt_path: prompts/itinerary_prompt.txt
