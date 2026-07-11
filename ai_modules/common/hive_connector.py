@@ -32,7 +32,7 @@ def _get_or_create_spark():
     _HOST_SPARK = (
         SparkSession.builder
         .appName("ai_agent")
-        .master("local[2]")
+        .master("yarn")
         .enableHiveSupport()
         .config("spark.hadoop.hive.metastore.uris", "thrift://localhost:9083")
         .config("spark.sql.warehouse.dir", "hdfs://namenode:8020/warehouse")
@@ -56,7 +56,7 @@ def _query_via_docker(sql: str) -> pd.DataFrame:
 
     cmd = [
         "docker", "exec", "dw-spark-master", "bash", "-c",
-        f"export PYSPARK_SUBMIT_ARGS='--master local[2] pyspark-shell' && "
+        f"export PYSPARK_SUBMIT_ARGS='--master yarn pyspark-shell' && "
         f"python /opt/hive_query_runner.py \"$(echo {sql_b64} | base64 -d)\""
     ]
     result = subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8', timeout=120)
