@@ -6,29 +6,21 @@ from common.hive_connector import query
 from common.llm_client import get_llm as _get_llm
 from utils.logger_handler import logger
 
-# ─── 表结构速查 ──────────────────────────────────────────────
+# ─── 所有可用表 ──────────────────────────────────────────────
 
-_TABLE_INFO = {
-    "ads.ads_user_portrait": "游记画像: blog_id, total_trips, total_spots, favorite_city(array), favorite_category(array), favorite_partner(array)",
-    "ads.ads_top50_attractions_last_year": "景点Top50: year_quarter, poi_id, name, city, category, visit_total_cnt, top_partner(array), rank, is_hot_rising, visit_cnt_growth_rate",
-    "ads.ads_city_top10_last_year": "城市Top10: year_quarter, city, visit_trip_cnt, unique_attraction_cnt, top_partner(array), rank, is_hot_rising",
-    "dwd.dwd_poi_info": "景点明细: poi_id, name, city, label(array), category(主题游乐/文化场馆/历史人文古迹/都市地标/都市休闲/乡村生态/自然风光/未分类/其他景点), latitude, longitude",
-    "dwd.dwd_user_travel_sequence_info": "用户出行明细: blog_id, trip_id, travel_date, travel_year, travel_month, travel_partners, poi_id",
-    "dws.dws_user_travel_month": "用户月度宽表: blog_id, trip_total_cnt, total_spot_cnt, city_visit_map(map), category_visit_map(map), partner_visit_map(map), first_trip_date, last_trip_date",
-    "dws.dws_attraction_travel_quarter": "景点季度热度: poi_id, name, city, category, visit_total_cnt, partner_map(map), visit_cnt_growth_rate, is_hot_rising, travel_year, travel_quarter",
-    "dws.dws_city_travel_quarter": "城市季度热度: city, visit_trip_cnt, unique_attraction_cnt, partner_map(map), visit_cnt_growth_rate, is_hot_rising, travel_year, travel_quarter",
-}
+_TABLE_NAMES = [
+    "ads.ads_user_portrait", "ads.ads_top50_attractions_last_year", "ads.ads_city_top10_last_year",
+    "dwd.dwd_poi_info", "dwd.dwd_user_travel_sequence_info",
+    "dws.dws_user_travel_month", "dws.dws_attraction_travel_quarter", "dws.dws_city_travel_quarter",
+]
 
 
 # ─── 数据查询 ────────────────────────────────────────────────
 
 @tool
 def run_query(sql: str) -> str:
-    """执行 Hive SQL 查询并返回结果。
-    返回 CSV 格式的查询结果（最多 200 行）。
-    如果结果为空，会返回"查询无数据"，此时应考虑放宽 WHERE 条件。
-    如果 SQL 执行报错，会返回错误信息，应分析错误并重写 SQL。
-    注意：数据时间范围为 2011-2021 年，ads 表仅 2021 年 Q1-Q4。
+    """执行 Hive SQL 查询，返回 CSV 格式结果（最多 200 行）。
+    如果结果为空或 SQL 报错，会返回提示信息，请分析错误并重写。
     """
     if not sql or not sql.strip():
         return "错误: SQL 为空"
@@ -50,32 +42,26 @@ def run_query(sql: str) -> str:
 
 @tool
 def describe_table(table_name: str) -> str:
-    """查看表结构。输入表名（如 'dwd.dwd_poi_info'），返回字段列表和说明，同时返回前3行样本数据。
-    也支持模糊匹配：输入 'ads' 列出所有 ads 层表（模糊匹配时不返回样本数据）。
+    """查看表结构。输入完整表名（如 'dwd.dwd_poi_info'）返回字段详情和样本数据。
+    也支持模糊匹配：输入 'ads' 列出所有 ads 层表。详细字段说明请用 schema_lookup。
     """
     table_name = table_name.strip().lower()
     logger.info(f"[describe_table] 查询表: {table_name}")
 
-    # 收集匹配的表
-    exact_matches = []
-    fuzzy_matches = []
-    for full_name, desc in _TABLE_INFO.items():
-        if table_name == full_name.lower():
-            exact_matches.append((full_name, desc))
-        elif table_name in full_name.lower():
-            fuzzy_matches.append((full_name, desc))
-
-    matches = exact_matches + fuzzy_matches
+    # 模糊匹配
+    matches = [n for n in _TABLE_NAMES if table_name in n.lower()]
 
     if not matches:
-        return f"未找到匹配 '{table_name}' 的表。可用表: {', '.join(_TABLE_INFO.keys())}"
+        return f"未找到匹配 '{table_name}' 的表。可用表: {', '.join(_TABLE_NAMES)}"
 
     lines = []
-    for full_name, desc in matches:
-        lines.append(f"  {full_name}: {desc}")
+    is_exact = len(matches) == 1 and matches[0].lower() == table_name
 
-        # 精确匹配或唯一匹配时，返回样本数据
-        if len(matches) == 1:
+    for full_name in matches:
+        lines.append(f"  {full_name}")
+
+        # 精确匹配时返回样本数据
+        if is_exact:
             try:
                 cnt_df = query(f"SELECT COUNT(*) AS cnt FROM {full_name}")
                 cnt = int(cnt_df["cnt"].values[0])
@@ -83,6 +69,7 @@ def describe_table(table_name: str) -> str:
                 sample = sample_df.to_csv(index=False)
                 lines.append(f"  总行数: {cnt}")
                 lines.append(f"  示例(前3行):\n{sample}")
+                lines.append(f"  💡 使用 schema_lookup 查询此表的字段说明、SQL 陷阱和示例查询")
             except Exception as e:
                 lines.append(f"  (样本数据获取失败: {str(e)[:100]})")
 
@@ -225,29 +212,19 @@ def _search_pois_raw(city: str, categories: str = "") -> str:
 
 @tool
 def search_pois(city: str, categories: str = "") -> str:
-    """搜索指定城市的景点池。返回 TOP 15 景点,含坐标、历史总访问、环比增长率、综合评分。
-    当用户询问"推荐路线"或"规划行程"时,先用此工具获取景点列表,再用 generate_itinerary 生成行程。
-    参数: city=城市名(如"北京"), categories=偏好类型(逗号分隔,如"文化场馆,自然风光",留空=不限)"""
+    """搜索指定城市的景点池。返回 TOP 15 景点（含坐标、访问人次、增长率、综合评分）。
+    参数: city=城市名(如"北京"), categories=偏好类型(逗号分隔,留空=不限)"""
     return _search_pois_raw.invoke({"city": city, "categories": categories})
 
 
 @tool
 def generate_itinerary(city: str, days: int, partner_label: str,
                         categories: str = "") -> str:
-    """根据城市、天数、出游类型和偏好景点类别,生成完整的每日行程规划。
-
-    适用场景:
-    - 用户问"帮我规划XX城市N日游"
-    - 用户问"推荐XX城市的路线"
-    - 用户问"XX城市怎么玩"
-
+    """生成完整的每日行程规划，返回 Markdown 格式的行程表格。
     参数:
-    - city: 城市名,如"北京"、"上海"
-    - days: 游玩天数,1-7
-    - partner_label: 出游类型,"不限"/"独自出游"/"双人/结伴"/"家庭/多人"
-    - categories: 偏好的景点类别,逗号分隔如"主题游乐,都市休闲",留空=不限
-
-    返回 Markdown 格式的行程表格。先调用 search_pois 获取景点池,再调用此工具生成行程。
+    - city: 城市名(如"北京")  - days: 游玩天数(1-7)
+    - partner_label: 出游类型("不限"/"独自出游"/"双人/结伴"/"家庭/多人")
+    - categories: 偏好景点类别(逗号分隔,留空=不限)
     """
     logger.info(f"[generate_itinerary] city={city}, days={days}, partner={partner_label}, categories={categories or '不限'}")
 

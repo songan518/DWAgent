@@ -5,6 +5,7 @@ from agent.tools.agent_tools import (
     run_query, describe_table, search_pois, generate_itinerary
 )
 from agent.tools.quality_tools import run_quality_check
+from agent.tools.schema_lookup import schema_lookup
 from agent.tools.middleware import monitor_tool, log_before_model, mode_switch
 
 class ReactAgent():
@@ -12,7 +13,7 @@ class ReactAgent():
         self.agent = create_agent(
             model=chat_model,
             system_prompt=load_query_prompt(),
-            tools=[run_query, describe_table, run_quality_check,
+            tools=[schema_lookup, run_query, describe_table, run_quality_check,
                    search_pois, generate_itinerary],
             middleware=[monitor_tool, log_before_model, mode_switch]
         )

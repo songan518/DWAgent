@@ -95,6 +95,8 @@ QUALITY_TOOLS = [check_null_rate, check_referential, check_value_range, explore_
 
 
 # ─── 各层关键字段（空值率检查用） ──────────────────────────────
+# 注: 字段的业务含义和用途已写入 RAG 知识库 (data/schema_docs/)
+# 此字典保留为质量检查的配置文件
 
 _KEY_COLS = {
     "ods": {"ods.ods_poi_dim": ["poi_id", "name_zh", "city_zh"],
