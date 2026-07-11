@@ -1,0 +1,102 @@
+# DWS 层（数据仓库汇总层）— 聚合汇总数据
+
+## 概述
+DWS 层对 DWD 数据进行聚合统计，按时间维度（月/季度）汇总。
+MAP 类型字段存储分布数据。分区存储。
+
+---
+
+## dws.dws_user_travel_month（用户月度汇总表）
+
+字段:
+- blog_id: STRING, 游记 ID
+- trip_total_cnt: INT, 当月总旅行次数
+- total_spot_cnt: INT, 当月总访问景点数
+- city_visit_map: MAP<STRING,INT>, 城市访问分布（key: 城市名, value: 访问次数）
+- category_visit_map: MAP<STRING,INT>, 景点类型访问分布
+- partner_visit_map: MAP<STRING,INT>, 出游同伴分布
+- first_trip_date: STRING, 当月首次出行日期
+- last_trip_date: STRING, 当月末次出行日期
+- travel_year: INT, 旅行年份（分区字段）
+- travel_month: INT, 旅行月份（分区字段）
+
+⚠️ MAP 类型不能直接 WHERE city_visit_map = '北京'
+   需要用 cast(city_visit_map as string) LIKE '%北京%'
+   或使用 map_keys() 函数: WHERE array_contains(map_keys(city_visit_map), '北京')
+⚠️ 中文字段名在 SQL 中必须用单引号，如 WHERE city = '北京'
+
+📝 查看某城市游客数:
+  SELECT COUNT(DISTINCT blog_id) FROM dws.dws_user_travel_month
+  WHERE travel_year = 2021 AND cast(city_visit_map as string) LIKE '%北京%'
+
+---
+
+## dws.dws_attraction_travel_quarter（景点季度热度表）
+
+字段:
+- poi_id: STRING, 景点 ID
+- name: STRING, 景点名称
+- city: STRING, 所在城市
+- category: STRING, 景点分类
+- visit_total_cnt: BIGINT, 季度访问总人次
+- partner_map: MAP<STRING,INT>, 出游同伴分布
+- visit_cnt_growth_rate: DOUBLE, 环比增长率（与上一季度对比，可能为负或 0）
+- is_hot_rising: STRING, 是否为热度上升景点
+
+is_hot_rising 取值:
+  "是" — 环比增长率 > 0.3 (30%)
+  "否" — 有上期数据但增长率不达标
+  "无上期数据" — 上一季度无此景点数据（新景点或首次上榜）
+
+- travel_year: INT, 年份（分区字段）
+- travel_quarter: INT, 季度（分区字段，1/2/3/4）
+
+⚠️ 2021 年之前的季度数据不完整，ads 层仅覆盖 2021 年 Q1-Q4
+⚠️ visit_cnt_growth_rate 是小数，如 0.5 表示增长 50%
+⚠️ MAP 类型 partner_map 同样需要用 cast 才能 LIKE 过滤
+⚠️ LEFT JOIN dwd.dwd_poi_info 可以获取景点坐标和标签
+
+🔗 通过 poi_id 关联 dwd.dwd_poi_info（景点坐标、标签）
+🔗 通过 city 关联 dws.dws_city_travel_quarter（城市对比）
+
+📝 景点热度 Top5:
+  SELECT name, city, visit_total_cnt, visit_cnt_growth_rate, is_hot_rising
+  FROM dws.dws_attraction_travel_quarter
+  WHERE travel_year=2021 AND travel_quarter=3 AND is_hot_rising='是'
+  ORDER BY visit_total_cnt DESC LIMIT 5
+
+📝 配合分类过滤:
+  SELECT name, city, category, visit_total_cnt
+  FROM dws.dws_attraction_travel_quarter
+  WHERE travel_year=2021 AND category='文化场馆'
+  ORDER BY visit_total_cnt DESC
+
+---
+
+## dws.dws_city_travel_quarter（城市季度热度表）
+
+字段:
+- city: STRING, 城市名（中文，不带"市"后缀）
+- visit_trip_cnt: BIGINT, 季度游记总数
+- unique_attraction_cnt: BIGINT, 涉及的唯一景点数
+- partner_map: MAP<STRING,INT>, 出游同伴分布
+- visit_cnt_growth_rate: DOUBLE, 环比增长率
+- is_hot_rising: STRING, 是否热度上升（标准同上: >0.3 为"是"）
+- travel_year: INT, 年份（分区字段）
+- travel_quarter: INT, 季度（分区字段）
+
+⚠️ 城市名不带"市"后缀，如"北京"而非"北京市"
+⚠️ visit_trip_cnt 是"游记篇数"而非"游客人数"
+⚠️ partner_map 是 MAP 类型，需用 cast 或 map_keys() 处理
+
+📝 城市排名:
+  SELECT city, SUM(visit_trip_cnt) AS total_trips
+  FROM dws.dws_city_travel_quarter
+  WHERE travel_year=2021
+  GROUP BY city ORDER BY total_trips DESC LIMIT 10
+
+📝 季度对比:
+  SELECT city, travel_quarter, visit_trip_cnt, is_hot_rising
+  FROM dws.dws_city_travel_quarter
+  WHERE travel_year=2021 AND city='北京'
+  ORDER BY travel_quarter
