@@ -2,18 +2,16 @@ from abc import ABC, abstractmethod
 from typing import Optional, List
 from langchain_core.embeddings import Embeddings
 from langchain_community.chat_models.tongyi import BaseChatModel, ChatTongyi
-from utils.config_handler import agent_conf
+from utils.config_handler import agent_conf, chroma_conf
 
 import dashscope
-
-# 多模态 embedding 模型（直调 DashScope SDK）
-EMBED_MODEL = "tongyi-embedding-vision-flash"
 
 
 class DashScopeMultiModalEmbeddings(Embeddings):
     """DashScope 多模态 Embedding，实现 LangChain Embeddings 接口"""
 
-    def __init__(self, model: str = EMBED_MODEL):
+    def __init__(self, model: str = None):
+        self.model = model or chroma_conf["embedding_model"]
         self.model = model
 
     def embed_documents(self, texts: List[str]) -> List[List[float]]:
@@ -48,7 +46,7 @@ class ChatModelFactory(BaseModelFactory):
 
 class EmbeddingsFactory(BaseModelFactory):
     def generator(self) -> Optional[Embeddings | BaseChatModel]:
-        return DashScopeMultiModalEmbeddings(EMBED_MODEL)
+        return DashScopeMultiModalEmbeddings(chroma_conf["embedding_model"])
 
 
 chat_model = ChatModelFactory().generator()

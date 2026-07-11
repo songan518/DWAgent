@@ -3,37 +3,34 @@ from langchain_chroma import Chroma
 from langchain_core.documents import Document
 from model.factory import embed_model
 from langchain_text_splitters import RecursiveCharacterTextSplitter
+from utils.config_handler import chroma_conf
 from utils.logger_handler import logger
 from utils.path_tool import get_abs_path
 
-# ─── 配置 ────────────────────────────────────────────────────
 
-CHROMA_DIR = get_abs_path("rag/chroma_db")
+CHROMA_DIR = get_abs_path(chroma_conf["persist_directory"])
 SCHEMA_DOCS_DIR = get_abs_path("data/schema_docs")
-MD5_STORE = get_abs_path("rag/chroma_db/md5.txt")
-
-CHUNK_SIZE = 500
-CHUNK_OVERLAP = 50
-RETRIEVAL_K = 5
-COLLECTION_NAME = "dw_schema"
+MD5_STORE = os.path.join(CHROMA_DIR, "md5.txt")
 
 
 class VectorStoreService:
     def __init__(self):
         self.vector_store = Chroma(
-            collection_name=COLLECTION_NAME,
+            collection_name=chroma_conf["collection_name"],
             embedding_function=embed_model,
             persist_directory=CHROMA_DIR,
         )
         self.splitter = RecursiveCharacterTextSplitter(
-            chunk_size=CHUNK_SIZE,
-            chunk_overlap=CHUNK_OVERLAP,
-            separators=["\n\n", "\n", "。", "，", " ", ""],
+            chunk_size=chroma_conf["chunk_size"],
+            chunk_overlap=chroma_conf["chunk_overlap"],
+            separators=chroma_conf["separators"],
             length_function=len
         )
 
     def get_retriever(self):
-        return self.vector_store.as_retriever(search_kwargs={"k": RETRIEVAL_K})
+        return self.vector_store.as_retriever(
+            search_kwargs={"k": chroma_conf["retrieval_k"]}
+        )
 
     def load_document(self):
         """从 data/schema_docs/ 读取 .txt 文件，MD5 去重后写入向量库"""

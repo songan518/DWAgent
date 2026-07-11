@@ -16,9 +16,14 @@ def load_prompts_config(config_path:str = get_abs_path("config/prompts.yml"), en
     with open(config_path, "r", encoding=encoding) as f:
         return yaml.load(f, Loader=yaml.FullLoader)
 
+def load_chroma_config(config_path:str = get_abs_path("config/chroma.yml"), encoding="utf-8"):
+    with open(config_path, "r", encoding=encoding) as f:
+        return yaml.load(f, Loader=yaml.FullLoader)
+
 agent_conf = load_agent_config()
 hive_conf = load_hive_config()
 prompts_conf = load_prompts_config()
+chroma_conf = load_chroma_config()
 
 if __name__ == '__main__':
     print(agent_conf["model_name"])

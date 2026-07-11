@@ -1,0 +1,9 @@
+# ChromaDB 向量库 + Embedding 模型配置
+embedding_model: tongyi-embedding-vision-flash
+
+collection_name: dw_schema
+persist_directory: rag/chroma_db
+chunk_size: 500
+chunk_overlap: 50
+retrieval_k: 5
+separators: ["\n\n", "\n", "。", "，", " ", ""]
