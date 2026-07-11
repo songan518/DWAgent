@@ -1,9 +1,8 @@
 """
-从当日日志提取踩坑经验，总结后写入 ChromaDB。
-Streamlit 关闭时通过 atexit 自动触发。
+Streamlit 启动时扫描昨天日志，提取踩坑经验写入 ChromaDB。
 """
 import os, re, hashlib
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from model.factory import chat_model
 from rag.vector_store import VectorStoreService, MD5_STORE
@@ -127,11 +126,14 @@ def _add_to_chroma(knowledge_items: list[str]):
 # ─── 入口 ─────────────────────────────────────────────────────
 
 def collect():
-    """主入口：从当日日志提取知识并写入 ChromaDB"""
-    today = datetime.now().strftime("%Y%m%d")
-    log_file = get_abs_path(f"logs/dw_agent_{today}.log")
+    """扫描昨天日志，提取知识写入 ChromaDB。每天只跑一次。"""
+    yesterday = (datetime.now() - timedelta(days=1)).strftime("%Y%m%d")
+    log_file = get_abs_path(f"logs/dw_agent_{yesterday}.log")
+    marker = get_abs_path(f"logs/.collected_{yesterday}")
 
     if not os.path.exists(log_file):
+        return
+    if os.path.exists(marker):
         return
 
     with open(log_file, "r", encoding="utf-8") as f:
@@ -149,3 +151,6 @@ def collect():
 
     # 写入 ChromaDB
     _add_to_chroma(knowledge)
+
+    # 标记已处理
+    open(marker, "w").close()

@@ -1,10 +1,11 @@
-import time, atexit
+import time
 
 import streamlit as st
 from agent.react_agent import ReactAgent
 from rag.knowledge_collector import collect
 
-atexit.register(collect)
+# 启动时扫昨天日志，有新知识就入库
+collect()
 
 # 页面配置
 st.set_page_config(page_title="旅游数据仓库 智能助手", layout="wide")
