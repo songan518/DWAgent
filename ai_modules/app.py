@@ -1,7 +1,10 @@
-import time
+import time, atexit
 
 import streamlit as st
 from agent.react_agent import ReactAgent
+from rag.knowledge_collector import collect
+
+atexit.register(collect)
 
 # 页面配置
 st.set_page_config(page_title="旅游数据仓库 智能助手", layout="wide")
