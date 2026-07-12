@@ -19,7 +19,7 @@ def get_spark():
     _SPARK = (
         SparkSession.builder
         .appName("hive_query_runner")
-        .master("local[2]")
+        .master("yarn")
         .enableHiveSupport()
         .config("spark.hadoop.hive.metastore.uris", "thrift://hive-metastore:9083")
         .config("spark.sql.warehouse.dir", "hdfs://namenode:8020/warehouse")

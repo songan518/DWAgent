@@ -2,10 +2,9 @@ from langchain.agents import create_agent
 from model.factory import chat_model
 from utils.prompt_loader import load_query_prompt
 from agent.tools.agent_tools import (
-    run_query, describe_table, search_pois, generate_itinerary
+    run_query, schema_lookup, search_pois, generate_itinerary, start_itinerary
 )
 from agent.tools.quality_tools import run_quality_check
-from agent.tools.schema_lookup import schema_lookup
 from agent.tools.middleware import monitor_tool, log_before_model, mode_switch
 
 class ReactAgent():
@@ -13,8 +12,8 @@ class ReactAgent():
         self.agent = create_agent(
             model=chat_model,
             system_prompt=load_query_prompt(),
-            tools=[schema_lookup, run_query, describe_table, run_quality_check,
-                   search_pois, generate_itinerary],
+            tools=[run_query, schema_lookup, search_pois, generate_itinerary,
+                   start_itinerary, run_quality_check],
             middleware=[monitor_tool, log_before_model, mode_switch]
         )
 

@@ -1,6 +1,5 @@
 # Hive 连接配置
-namenode_host: namenode
-metastore_uri: thrift://hive-metastore:9083
+namenode_host: namenode                       #docker-compose 里定义的服务名
+metastore_uri: thrift://hive-metastore:9083   #hive-metastore 同样是 Docker 服务名
 warehouse_dir: hdfs://namenode:8020/warehouse
-query_timeout: 120
-max_rows: 200
+query_timeout: 120                            #SQL 查询如果 120 秒还没跑完就直接中断

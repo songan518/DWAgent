@@ -1,9 +1,14 @@
-# ChromaDB 向量库 + Embedding 模型配置
-embedding_model: tongyi-embedding-vision-flash
+embedding_model: text-embedding-v1
+
+md5_hex_store: rag/md5.txt
+schema_docs_store: data/schema_docs
 
 collection_name: dw_schema
 persist_directory: rag/chroma_db
+
 chunk_size: 500
 chunk_overlap: 50
 retrieval_k: 5
 separators: ["\n\n", "\n", "。", "，", " ", ""]
+
+allow_knowledge_file_types: ["txt"]

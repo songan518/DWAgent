@@ -2,7 +2,6 @@
 from langchain_core.tools import tool
 from common.hive_connector import query
 from utils.logger_handler import logger
-import pandas as pd
 
 
 @tool

@@ -1,7 +1,0 @@
-⚠️ 约 68,532 条记录
-⚠️ departure_date 格式不统一，DWD 层已标准化为 YYYY-MM-DD
-⚠️ visit_sequence 是分号分隔字符串，DWD 层已 explode 为多行
-⚠️ blog_id 是游记 ID，不是用户 ID！一个游记代表一次旅行
-⚠️ ODS 层有中文分隔符和空值，不建议直接查询，优先使用 DWD 层
-
-📝 查看所有 ODS 表: SHOW TABLES IN ods#���5

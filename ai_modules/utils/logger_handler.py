@@ -16,11 +16,11 @@ DEFAULT_LOG_FORMAT = logging.Formatter(
 )
 
 def get_logger(
-        name:str = "dw_agent",
-        console_level:int = logging.INFO,   #日志默认级别
-        file_level:int = logging.DEBUG,     #文件级别
+        name = "dw_agent",
+        console_level = logging.INFO,   #输出台级别
+        file_level = logging.DEBUG,     #文件级别
         log_file = None
-) -> logging.Logger:
+):
     logger = logging.getLogger(name)
     logger.setLevel(logging.DEBUG)
 
@@ -29,21 +29,21 @@ def get_logger(
         return logger
 
     #控制台handler
-    console_handler = logging.StreamHandler()
-    console_handler.setLevel(console_level)
-    console_handler.setFormatter(DEFAULT_LOG_FORMAT)      #控制格式
+    console_handler = logging.StreamHandler()           #创建控制台handler对象
+    console_handler.setLevel(console_level)             #设置控制台输出级别
+    console_handler.setFormatter(DEFAULT_LOG_FORMAT)    #设置格式
 
-    logger.addHandler(console_handler)
+    logger.addHandler(console_handler)                  #添加handler对象
 
     #文件handler
     if not log_file:    #日志文件的存放路径
         log_file = os.path.join(LOG_ROOT, f"{name}_{datetime.now().strftime('%Y%m%d')}.log")
 
-    file_handler = logging.FileHandler(log_file, encoding="utf-8")
-    file_handler.setLevel(file_level)
-    file_handler.setFormatter(DEFAULT_LOG_FORMAT)
+    file_handler = logging.FileHandler(log_file, encoding="utf-8")      #创建文件handler对象
+    file_handler.setLevel(file_level)                                   #设置文件handler级别
+    file_handler.setFormatter(DEFAULT_LOG_FORMAT)                       #设置格式
 
-    logger.addHandler(file_handler)
+    logger.addHandler(file_handler)                     #添加handler对象
 
     return logger
 
