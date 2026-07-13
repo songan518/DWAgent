@@ -1,9 +1,7 @@
 from langchain.agents import create_agent
 from model.factory import chat_model
 from utils.prompt_loader import load_query_prompt
-from agent.tools.agent_tools import (
-    run_query, schema_lookup, search_pois, generate_itinerary, start_itinerary
-)
+from agent.tools.agent_tools import AGENT_TOOLS
 from agent.tools.quality_tools import run_quality_check
 from agent.tools.middleware import monitor_tool, log_before_model, mode_switch
 
@@ -12,35 +10,36 @@ class ReactAgent():
         self.agent = create_agent(
             model=chat_model,
             system_prompt=load_query_prompt(),
-            tools=[run_query, schema_lookup, search_pois, generate_itinerary,
-                   start_itinerary, run_quality_check],
+            tools=[*AGENT_TOOLS, run_quality_check],
             middleware=[monitor_tool, log_before_model, mode_switch]
         )
 
-    @staticmethod
-    def _extract_content(message) -> str:
-        """兼容 AIMessage.content 的两种格式：字符串 和 content blocks 列表"""
-        content = message.content
-        if isinstance(content, str):
-            return content
-        if isinstance(content, list):
-            # 新版 LangChain 返回 [{'text': '...'}, ...] 格式
-            return "".join(
-                block.get("text", "") if isinstance(block, dict) else str(block)
-                for block in content
-            )
-        return str(content)
-
-    def execute_stream(self, query: str):
+    #流式输出
+    def execute_stream(self, query):
         input_dict = {
             "messages":[
                 {"role":"user", "content":query}
             ]
         }
 
-        for chunk in self.agent.stream(input_dict, stream_mode="values", context={"itinerary":False}):
-            latest_message = chunk["messages"][-1]
-            text = self._extract_content(latest_message)
+        for chunk in self.agent.stream(input_dict, stream_mode="messages", context={"itinerary": False}):
+            content = chunk.content
+            if isinstance(content, str):
+                text = content
+
+            elif isinstance(content, list):
+                parts = []
+                for block in content:
+                    if isinstance(block, dict):
+                        chunk = block.get("text", "")
+                    else:
+                        chunk = str(block)
+                    parts.append(chunk)
+                text = "".join(parts)
+
+            else:
+                text = str(content)
+
             if text:
                 yield text.strip() + "\n"
 

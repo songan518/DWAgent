@@ -22,6 +22,7 @@ def monitor_tool(
             request.runtime.context["itinerary"] = True
 
         return result
+
     except Exception as e:
         logger.error(f"[tool monitor]工具{request.tool_call['name']}调用失败，原因：{str(e)}")
         raise e
@@ -31,7 +32,7 @@ def monitor_tool(
 def log_before_model(
         state,      #整个智能体的状态记录
         runtime,        #记录整个执行过程中的上下文信息
-):         #在模型执行前输出日志
+):  
     logger.info(f"[log_before]即将调用模型，带有{len(state['messages'])}条消息。")
     logger.debug(f"[log_before_model]{type(state['messages'][-1]).__name__} | {state['messages'][-1].content.strip()}")
     return None

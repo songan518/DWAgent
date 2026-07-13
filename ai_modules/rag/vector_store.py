@@ -34,8 +34,13 @@ class VectorStoreService:
         )
 
     #功能：从数据文件夹读取数据，转为向量存入向量库（利用md5进行去重）
-    def load_document(self):
+    def load_document(self, doc_dir=None):
 
+        #向量知识库文件夹默认来自SCHEMA_DOCS_DIR
+        if doc_dir is None:
+            doc_dir = SCHEMA_DOCS_DIR
+
+#------嵌套功能函数-----------------------------------------------------
         #功能：和md5库对比去重
         def check_md5_hex(md5_for_check):
             if not os.path.exists(MD5_STORE):
@@ -61,9 +66,11 @@ class VectorStoreService:
                 return txt_loader(path)
             return []
 
+# ----函数主体-------------------------------------------------------------
+
         #拿到可处理的文件路径
         allowed_files_path= listdir_with_allowed_type(
-            SCHEMA_DOCS_DIR,
+            doc_dir,
             tuple(chroma_conf["allow_knowledge_file_types"])
         )
 

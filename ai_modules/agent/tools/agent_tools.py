@@ -6,12 +6,8 @@ from agent.tools.itinerary_helpers import score_pois, cluster_pois
 from rag.rag_service import RagSummarizeService
 
 
-# ============================================================
-# 知识检索工具
-# ============================================================
-
+# --知识检索工具---------------------------------
 schema_rag = RagSummarizeService()
-
 
 @tool(description="从数据仓库 schema 知识库中检索表结构、字段含义、SQL 陷阱和常见查询示例。"
       "当你需要了解某张表的结构、不确定 SQL 写法（如 MAP/ARRAY 类型怎么处理）、"
@@ -29,10 +25,8 @@ def schema_lookup(query):
         return f"schema 检索失败: {str(e)[:200]}"
 
 
-# ============================================================
-# 数据查询工具
-# ============================================================
 
+# --数据查询工具---------------------------------
 @tool(description="执行 Hive SQL 查询，返回 CSV 格式结果（最多 200 行）。"
       "结果为空或 SQL 报错时返回提示信息，请分析错误并重写。")
 def run_query(sql):
@@ -62,10 +56,7 @@ def run_query(sql):
         return f"SQL执行错误: {str(e)[:500]}\n请分析错误并重写 SQL。"
 
 
-# ============================================================
-# 行程规划工具
-# ============================================================
-
+# --行程规划工具---------------------------------
 @tool(description="搜索指定城市的景点池，返回 TOP 15 景点（含坐标、访问人次、增长率、综合评分）。"
       "参数: city=城市搜索关键词(模糊匹配), "
       "categories=SQL 值列表(如 '自然风光','历史古迹')，留空=不限。"
@@ -131,24 +122,23 @@ def generate_itinerary(city, days, partner_label, categories = ""):
     # 2. 距离聚类
     cluster_info = ""
     clusters = cluster_pois(top, days)
+
+    # 3.控制返回信息格式
     lines = []
     for day_idx in sorted(clusters.keys()):
-        names = " → ".join(clusters[day_idx])
+        names = "-".join(clusters[day_idx])
         lines.append(f"Day {day_idx + 1} 建议: {names}")
     if lines:
         cluster_info = "\n".join(lines)
 
-    # 3. 返回数据，由 agent 在 itinerary 模式下生成报告
+    # 4. 返回数据，由 agent 在 itinerary 模式下生成报告
     result = f"""目的地: {city} | 天数: {days}天 | 出游类型: {partner_label} | 偏好: {categories or '不限'} | 景点池: {top} | 距离聚类建议:{cluster_info}"""
 
     logger.info(f"[generate_itinerary] 数据准备完成")
     return result
 
 
-# ============================================================
-# 信号工具
-# ============================================================
-
+# --信号工具---------------------------------
 @tool(description="无入参，无返回值。调用后触发中间件自动注入行程规划上下文，为后续提示词切换提供支撑。"
       "仅当用户明确需要行程规划（如'帮我规划X日游''推荐X城市行程'）时优先调用此工具；"
       "非行程规划场景严禁调用。")
@@ -156,8 +146,5 @@ def start_itinerary():
     return "start_itinerary 已调用"
 
 
-# ============================================================
-# 工具列表
-# ============================================================
-
+# --工具列表---------------------------------
 AGENT_TOOLS = [run_query, schema_lookup, search_pois, generate_itinerary, start_itinerary]

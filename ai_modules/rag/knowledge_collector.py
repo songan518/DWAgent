@@ -1,53 +1,53 @@
 """
 Streamlit 启动时扫描昨天日志，提取踩坑经验写入 ChromaDB。
 """
-import os, re, hashlib
+import os, re
 from datetime import datetime, timedelta
-
 from model.factory import chat_model
-from rag.vector_store import VectorStoreService, MD5_STORE
-from langchain_core.documents import Document
+from rag.vector_store import VectorStoreService
+from utils.config_handler import chroma_conf
 from utils.path_tool import get_abs_path
 from utils.logger_handler import logger
+from utils.prompt_loader import load_filter_prompt
 
-# ─── 正则：匹配 ERROR → 修正 → 成功的三连 ────────────────────
-
-ERROR_PAT = re.compile(
-    r"ERROR.*?\[run_query\] SQL执行错误:\s*(.+?)(?=\n\S)",
-    re.DOTALL
-)
-FIX_PAT = re.compile(
-    r"INFO.*?\[run_query\] 执行SQL:\s*(.+?)(?=\n\S)",
-    re.DOTALL
-)
+# ─── 正则：场景判断代码+修正的sql+成功的sql ────────────────────
 SUCCESS_PAT = re.compile(
     r"INFO.*?\[run_query\] 返回 (\d+) 行"
 )
 
+def regex_scan(log_text):
 
-def _regex_scan(log_text: str) -> list[str]:
-    """扫日志，返回 SQL报错信息+修正后的SQL 串联的原文块"""
+    #候选经验列表
     candidates = []
     lines = log_text.split("\n")
 
-    for i, line in enumerate(lines):
+    for i in range(len(lines)):
+        line = lines[i]
+
+        #找执行错误的日志信息
         if "SQL执行错误" not in line:
             continue
 
-        # 找到错误行
+        #取错误行的前2行到后1行作为错误信息上下文，方便llm判断场景
         error_block = "\n".join(lines[max(0, i - 2):i + 2])
 
-        # 在后续 20 行内找修正 SQL 和成功标记
+        #往后看20行，看日志中怎么进行修复
         forward = lines[i:i + 20]
+
         fix_sql = None
         success = False
+
         for fl in forward:
+            #排除当前行本身寻找修正后的sql
             if "执行SQL:" in fl and fl != line:
                 fix_sql = fl
+
+            #确认这个修正sql成功完成情况
             if fix_sql and "返回" in fl and SUCCESS_PAT.search(fl):
                 success = True
                 break
 
+        #场景判断代码+修正的sql+成功的sql
         if fix_sql and success:
             block = error_block + "\n" + fix_sql + "\n" + fl
             candidates.append(block)
@@ -57,82 +57,71 @@ def _regex_scan(log_text: str) -> list[str]:
 
 # ─── LLM 过滤 + 总结 ──────────────────────────────────────────
 
-FILTER_PROMPT = """你是一个数据仓库知识提炼器。分析以下 agent 执行日志，判断是否包含一条可复用的数据查询经验。
+#得到llm过滤提示词
+FILTER_PROMPT = load_filter_prompt()
 
-规则：
-- 如果错误是 Docker 连接、网络超时、权限等环境问题 → 回复 SKIP
-- 如果是 SQL 语法错误、类型不匹配、字段名错误等数据相关的问题，且后续被修正成功 → 用一句中文总结这条经验
-- 经验的格式应为"在某表中/某字段上，需要如何操作才能避免什么错误"
-
-日志：
-{log_block}
-
-回复（SKIP 或一句中文总结）："""
-
-
-def _llm_filter(candidates: list[str]) -> list[str]:
+def llm_filter(candidates):
     """用 LLM 判断每条候选是否值得总结。返回总结列表（已过滤 SKIP）"""
+
+    #有用信息列表
     useful = []
+
+    #对得到的块：场景判断代码+修正的sql+成功的sql进行处理
     for block in candidates:
         try:
+
+            #使用.format()替换占位符、询问llm、得到回答
             prompt = FILTER_PROMPT.format(log_block=block[:2000])
             resp = chat_model.invoke(prompt)
             summary = resp.content.strip()
+
+            #有用的summary注入useful列表
             if summary and summary.upper() != "SKIP":
                 useful.append(summary)
                 logger.info(f"[knowledge_collector] 新知识: {summary[:100]}")
+
             else:
                 logger.debug(f"[knowledge_collector] 跳过")
+
         except Exception as e:
             logger.error(f"[knowledge_collector] LLM过滤失败: {str(e)[:100]}")
+
     return useful
 
 
 # ─── 写入 ChromaDB ────────────────────────────────────────────
+KNOWLEDGE_STORE = get_abs_path(chroma_conf["knowledge_store"])
 
-def _add_to_chroma(knowledge_items: list[str]):
-    """将知识片段写入 ChromaDB，MD5 去重"""
-    vs = VectorStoreService()
+def add_to_chroma(knowledge_items):
+    if not knowledge_items:
+        return
 
-    # 加载已有 MD5 记录
-    existing_md5 = set()
-    if os.path.exists(MD5_STORE):
-        with open(MD5_STORE, "r", encoding="utf-8") as f:
-            existing_md5 = {line.strip() for line in f}
+    os.makedirs(KNOWLEDGE_STORE, exist_ok=True)
 
-    chunks_added = 0
-    for text in knowledge_items:
-        md5_hex = hashlib.md5(text.encode("utf-8")).hexdigest()
-        if md5_hex in existing_md5:
-            logger.debug(f"[knowledge_collector] 已存在，跳过: {text[:80]}")
-            continue
+    filepath = os.path.join(KNOWLEDGE_STORE, f"log_{datetime.now().strftime('%Y%m%d')}.txt")
+    with open(filepath, "w", encoding="utf-8") as f:
+        for text in knowledge_items:
+            f.write(f"## 日志经验\n{text}\n\n")
 
-        doc = Document(
-            page_content=text,
-            metadata={"source": f"log_{datetime.now().strftime('%Y%m%d')}"}
-        )
-        vs.vector_store.add_documents([doc])
-
-        # 保存 MD5
-        with open(MD5_STORE, "a", encoding="utf-8") as f:
-            f.write(md5_hex + "\n")
-        existing_md5.add(md5_hex)
-        chunks_added += 1
-
-    if chunks_added:
-        logger.info(f"[knowledge_collector] 写入 {chunks_added} 条新知识")
+    VectorStoreService().load_document(KNOWLEDGE_STORE)
 
 
 # ─── 入口 ─────────────────────────────────────────────────────
 
 def collect():
     """扫描昨天日志，提取知识写入 ChromaDB。每天只跑一次。"""
+
+    #获取昨日日志信息
     yesterday = (datetime.now() - timedelta(days=1)).strftime("%Y%m%d")
     log_file = get_abs_path(f"logs/dw_agent_{yesterday}.log")
+
+    #标记文件
     marker = get_abs_path(f"logs/.collected_{yesterday}")
 
+    #昨日没有日志文件
     if not os.path.exists(log_file):
         return
+    #有标记文件就不再清理
     if os.path.exists(marker):
         return
 
@@ -140,17 +129,17 @@ def collect():
         log_text = f.read()
 
     # 第一道：正则
-    candidates = _regex_scan(log_text)
+    candidates = regex_scan(log_text)
     if not candidates:
         return
 
     # 第二道：LLM 过滤 + 总结
-    knowledge = _llm_filter(candidates)
+    knowledge = llm_filter(candidates)
     if not knowledge:
         return
 
     # 写入 ChromaDB
-    _add_to_chroma(knowledge)
+    add_to_chroma(knowledge)
 
     # 标记已处理
     open(marker, "w").close()

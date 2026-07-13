@@ -1,3 +1,4 @@
 query_prompt_path: prompts/query_prompt.txt
 itinerary_prompt_path: prompts/itinerary_prompt.txt
 rag_prompt_path: prompts/rag_summarize.txt
+filter_prompt_path: prompts/filter_prompt.txt
