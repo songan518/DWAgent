@@ -14,7 +14,7 @@ from pyspark.sql import Window
 if __name__ == "__main__":
     spark = SparkSession.builder.\
         appName("ads_top50_attractions_last_year").\
-        master("local[2]").\
+        master("yarn").\
         enableHiveSupport(). \
         config("spark.hadoop.hive.metastore.uris", "thrift://hive-metastore:9083"). \
         config("spark.sql.warehouse.dir", "hdfs://namenode:8020/warehouse"). \

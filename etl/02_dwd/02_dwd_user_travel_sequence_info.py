@@ -18,7 +18,7 @@ from pyspark.sql import functions as F
 if __name__ == "__main__":
     spark = SparkSession.builder.\
         appName("dwd_user_travel_sequence_info").\
-        master("local[2]").\
+        master("yarn").\
         enableHiveSupport(). \
         config("spark.hadoop.hive.metastore.uris", "thrift://hive-metastore:9083"). \
         config("spark.sql.warehouse.dir", "hdfs://namenode:8020/warehouse"). \

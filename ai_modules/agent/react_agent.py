@@ -1,16 +1,16 @@
 from langchain.agents import create_agent
 from model.factory import chat_model
-from utils.prompt_loader import load_query_prompt
+from utils.prompt_loader import load_system_prompt
 from agent.tools.agent_tools import AGENT_TOOLS
-from agent.tools.quality_tools import run_quality_check
+from agent.tools.quality_tools import QUALITY_TOOLS
 from agent.tools.middleware import monitor_tool, log_before_model, mode_switch
 
 class ReactAgent():
     def __init__(self):
         self.agent = create_agent(
             model=chat_model,
-            system_prompt=load_query_prompt(),
-            tools=[*AGENT_TOOLS, run_quality_check],
+            system_prompt=load_system_prompt(),
+            tools=[*AGENT_TOOLS, *QUALITY_TOOLS],
             middleware=[monitor_tool, log_before_model, mode_switch]
         )
 
@@ -22,8 +22,13 @@ class ReactAgent():
             ]
         }
 
-        for chunk in self.agent.stream(input_dict, stream_mode="messages", context={"itinerary": False}):
-            content = chunk.content
+        #流式输出，字典里关闭行程规划信号
+        for chunk in self.agent.stream(input_dict, stream_mode="values", context={"itinerary": False}):
+
+            #获得最新一条消息的内容
+            content = chunk["messages"][-1].get("content")
+
+            #根据消息内容类型输出(字符串→列表(字典or其他))
             if isinstance(content, str):
                 text = content
 
@@ -31,10 +36,10 @@ class ReactAgent():
                 parts = []
                 for block in content:
                     if isinstance(block, dict):
-                        chunk = block.get("text", "")
+                        text_piece = block.get("text", "")
                     else:
-                        chunk = str(block)
-                    parts.append(chunk)
+                        text_piece = str(block)
+                    parts.append(text_piece)
                 text = "".join(parts)
 
             else:

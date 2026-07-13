@@ -15,7 +15,7 @@ from pyspark.sql import functions as F
 if __name__ == "__main__":
     spark = SparkSession.builder.\
         appName("dwd_poi_info").\
-        master("local[2]").\
+        master("yarn").\
         enableHiveSupport(). \
         config("spark.hadoop.hive.metastore.uris", "thrift://hive-metastore:9083"). \
         config("spark.sql.warehouse.dir", "hdfs://namenode:8020/warehouse"). \
@@ -40,7 +40,7 @@ print(f"原始行总数：{df.count()}")
 
 #2. 过滤空值
 df = df.dropna(
-    subset=["poi_id", "name_zh", "city_zh"],
+    subset=["poi_id", "name_zh", "city_zh", "latitude", "longitude"],
     how="any"
 )
 

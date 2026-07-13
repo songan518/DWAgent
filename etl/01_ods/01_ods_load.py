@@ -8,7 +8,7 @@ from pyspark.sql import SparkSession
 if __name__ == "__main__":
     spark = SparkSession.builder.\
         appName("ods_load_from_hdfs").\
-        master("local[2]").\
+        master("yarn").\
         enableHiveSupport().\
         config("spark.hadoop.hive.metastore.uris", "thrift://hive-metastore:9083").\
         config("spark.sql.warehouse.dir", "hdfs://namenode:8020/warehouse").\

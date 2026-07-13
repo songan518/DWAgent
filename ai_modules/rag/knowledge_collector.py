@@ -4,7 +4,7 @@ Streamlit 启动时扫描昨天日志，提取踩坑经验写入 ChromaDB。
 import os, re
 from datetime import datetime, timedelta
 from model.factory import chat_model
-from rag.vector_store import VectorStoreService
+from rag.vector_store import VectorStore
 from utils.config_handler import chroma_conf
 from utils.path_tool import get_abs_path
 from utils.logger_handler import logger
@@ -103,7 +103,7 @@ def add_to_chroma(knowledge_items):
         for text in knowledge_items:
             f.write(f"## 日志经验\n{text}\n\n")
 
-    VectorStoreService().load_document(KNOWLEDGE_STORE)
+    VectorStore().file_to_chroma(KNOWLEDGE_STORE)
 
 
 # ─── 入口 ─────────────────────────────────────────────────────

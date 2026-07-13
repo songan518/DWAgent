@@ -19,6 +19,7 @@ def get_project_root():
 
     return project_root
 
+
 def get_abs_path(relative_path):
     """
     传递相对路径，得到绝对路径

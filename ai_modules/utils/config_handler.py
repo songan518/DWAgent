@@ -1,6 +1,7 @@
 """
 YAML 配置加载器
 """
+
 import yaml
 from utils.path_tool import get_abs_path
 
@@ -24,6 +25,7 @@ def load_chroma_config(config_path = get_abs_path("config/chroma.yml"), encoding
     with open(config_path, "r", encoding=encoding) as f:
         return yaml.load(f, Loader=yaml.FullLoader)
 
+#快捷获取
 agent_conf = load_agent_config()
 hive_conf = load_hive_config()
 prompts_conf = load_prompts_config()

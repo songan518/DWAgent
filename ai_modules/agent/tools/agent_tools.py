@@ -25,15 +25,24 @@ def schema_lookup(query):
         return f"schema 检索失败: {str(e)[:200]}"
 
 
-
 # --数据查询工具---------------------------------
+FORBIDDEN_KEYWORDS = ["DROP", "TRUNCATE", "ALTER", "DELETE", "INSERT", "UPDATE", "CREATE"]
+
 @tool(description="执行 Hive SQL 查询，返回 CSV 格式结果（最多 200 行）。"
-      "结果为空或 SQL 报错时返回提示信息，请分析错误并重写。")
+      "结果为空或 SQL 报错时返回提示信息，请分析错误并重写。"
+      "仅允许 SELECT 查询，禁止任何修改操作。")
 def run_query(sql):
 
     if not sql or not sql.strip():
         logger.warning("[run_query] 收到空 SQL，拒绝执行")
         return "错误: SQL 为空"
+
+    # 安全检查：禁止非 SELECT 操作
+    sql_upper = sql.upper()
+    for kw in FORBIDDEN_KEYWORDS:
+        if kw in sql_upper:
+            logger.warning(f"[run_query] 拒绝含 {kw} 的 SQL")
+            return f"错误: SQL 含禁止的关键字 {kw}，仅允许 SELECT 查询"
 
     logger.info(f"[run_query] 执行SQL: {sql[:200]}")
 
@@ -57,10 +66,10 @@ def run_query(sql):
 
 
 # --行程规划工具---------------------------------
-@tool(description="搜索指定城市的景点池，返回 TOP 15 景点（含坐标、访问人次、增长率、综合评分）。"
-      "参数: city=城市搜索关键词(模糊匹配), "
-      "categories=SQL 值列表(如 '自然风光','历史古迹')，留空=不限。"
-      "category 可选值: 主题游乐、文化场馆、历史人文古迹、都市地标、都市休闲、乡村生态、自然风光、未分类、其他景点")
+@tool(description="搜索指定城市的景点池，返回按综合评分降序排列的景点列表（含坐标、访问人次、增长率、评分）。"
+      "两个参数: city: 城市搜索关键词(模糊匹配, 如'香港特别行政区域'输入'香港'), "
+      "categories:直接拼入SQL IN() 的值(如 \"'自然风光','历史古迹'\")，留空=不限类别。"
+      "category可选值: 主题游乐、文化场馆、历史人文古迹、都市地标、都市休闲、乡村生态、自然风光、未分类、其他景点")
 def search_pois(city, categories = ""):
 
     #获取city构造where条件
@@ -69,7 +78,7 @@ def search_pois(city, categories = ""):
     if categories and categories.strip():
         where += f" AND p.category IN ({categories})"
 
-    #编写sql语句
+    #编写sql语句查询景点信息
     sql = f"""
         SELECT p.poi_id, p.name, p.city, p.category, p.latitude, p.longitude,
                COALESCE(SUM(h.visit_total_cnt), 0) AS hist_total,
@@ -91,15 +100,14 @@ def search_pois(city, categories = ""):
         if df is None or len(df) == 0:
             return []
 
-        #将结果转为字典进行打分、排序、取前15
+        #将结果转为字典进行打分、排序
         results = df.to_dict("records")
         score_pois(results)
 
         results.sort(key=lambda p: p.get("score", 0), reverse=True)
-        top = results[:15]
 
-        logger.info(f"[search_pois] 找到 {len(top)} 个景点")
-        return top
+        logger.info(f"[search_pois] 找到 {len(results)} 个景点")
+        return results
 
     except Exception as e:
         logger.error(f"[search_pois] 搜索失败: {str(e)[:200]}")
@@ -111,8 +119,7 @@ def search_pois(city, categories = ""):
       "categories=SQL 值列表(如 '自然风光','历史古迹')，留空=不限")
 def generate_itinerary(city, days, partner_label, categories = ""):
 
-    logger.info(f"[generate_itinerary] city={city}, days={days}, "
-                f"partner={partner_label}, categories={categories or '不限'}")
+    logger.info(f"[generate_itinerary]数据注入 city={city}, days={days}, partner={partner_label}, categories={categories or '不限'}")
 
     # 1. 搜索景点池
     top = search_pois(city, categories)

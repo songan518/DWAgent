@@ -13,7 +13,7 @@ from pyspark.sql import functions as F
 if __name__ == "__main__":
     spark = SparkSession.builder.\
         appName("dws_user_travel_month").\
-        master("local[2]").\
+        master("yarn").\
         enableHiveSupport(). \
         config("spark.hadoop.hive.metastore.uris", "thrift://hive-metastore:9083"). \
         config("spark.sql.warehouse.dir", "hdfs://namenode:8020/warehouse"). \
