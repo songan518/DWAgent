@@ -50,6 +50,6 @@ if prompt:
         #流式输出
         st.chat_message("assistant").write_stream(capture(res_stream, response_messages))
 
-    full_response = "".join(response_messages)
-    st.session_state["message"].append({"role": "assistant", "content": full_response})
+    # 只存最终答案，思考/工具调用过程不保留
+    st.session_state["message"].append({"role": "assistant", "content": response_messages[-1]})
     st.rerun()

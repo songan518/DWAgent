@@ -9,8 +9,8 @@ from rag.rag_service import RagSummarizeService
 # --知识检索工具---------------------------------
 schema_rag = RagSummarizeService()
 
-@tool(description="功能: 检索表结构、字段含义等信息。入参: query=检索词。出参: 文本。")
-def schema_lookup(query):
+@tool(description="功能: 检索表结构、字段含义等信息。入参: query(字符串)=检索词。出参: 文本。")
+def schema_lookup(query: str):
     logger.info(f"[schema_lookup] 查询: {query}")
 
     try:
@@ -28,8 +28,8 @@ def schema_lookup(query):
 # --数据查询工具---------------------------------
 FORBIDDEN_KEYWORDS = ["DROP", "TRUNCATE", "ALTER", "DELETE", "INSERT", "UPDATE", "CREATE"]
 
-@tool(description="功能: 自动连接hive执行SELECT查询。入参: sql=Hive SQL。出参: CSV。")
-def run_query(sql):
+@tool(description="功能: 自动连接hive执行SELECT查询。入参: sql(字符串)=SELECT语句。出参: CSV。")
+def run_query(sql: str):
 
     if not sql or not sql.strip():
         logger.warning("[run_query] 收到空 SQL，拒绝执行")
@@ -104,8 +104,8 @@ def search_pois(city, categories = ""):
         return []
 
 
-@tool(description="功能: 根据输入参数搜索相关景点，根据经纬度作为进行聚类，距离相对近的在一天，输出。入参: city=城市, days=天数, partner_label=出游类型, categories=SQL值(留空不限)。出参: 文本(景点池+聚类建议)。")
-def generate_itinerary(city, days, partner_label, categories = ""):
+@tool(description="功能: 根据输入参数搜索相关景点，根据经纬度作为进行聚类，距离相对近的在一天，输出。入参: city(字符串)=城市, days(整数)=天数, partner_label(字符串)=出游类型, categories(字符串, 可选)=SQL值。出参: 文本(景点池+聚类建议)。")
+def generate_itinerary(city: str, days: int, partner_label: str, categories: str = ""):
 
     logger.info(f"[generate_itinerary]数据注入 city={city}, days={days}, partner={partner_label}, categories={categories or '不限'}")
 

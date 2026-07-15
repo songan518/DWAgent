@@ -4,8 +4,8 @@ from common.hive_connector import query
 from utils.logger_handler import logger
 
 
-@tool(description="功能: 检查字段空值率。入参: table=表名, column=列名。出参: 文本(总行数/空值数/空值率/评级)。")
-def qa_null_rate(table, column):
+@tool(description="功能: 检查字段空值率。入参: table(字符串)=库名.表名, column(字符串)=列名。出参: 文本。")
+def qa_null_rate(table: str, column: str):
     try:
 
         df = query(f"""
@@ -33,8 +33,8 @@ def qa_null_rate(table, column):
         return f"[qa_null_rate]检查失败: {str(e)}"
 
 
-@tool(description="功能: 检查外键引用完整性。入参: parent_table=父表, parent_key=父键, child_table=子表, child_key=外键。出参: 文本(孤儿数/占比/评级)。")
-def qa_referential(parent_table, parent_key, child_table, child_key):
+@tool(description="功能: 检查外键引用完整性。入参: parent_table(字符串)=父表, parent_key(字符串)=父键, child_table(字符串)=子表, child_key(字符串)=外键。出参: 文本。")
+def qa_referential(parent_table: str, parent_key: str, child_table: str, child_key: str):
     try:
 
         df = query(f"""
@@ -65,8 +65,8 @@ def qa_referential(parent_table, parent_key, child_table, child_key):
         return f"[qa_referential]检查失败: {str(e)}"
 
 
-@tool(description="功能: 检查数值列值域范围。入参: table=表名, column=列名, expected_min=最小值, expected_max=最大值。出参: 文本(异常数/占比/评级)。")
-def qa_value_range(table, column, expected_min, expected_max):
+@tool(description="功能: 检查数值列值域范围。入参: table(字符串)=表名, column(字符串)=列名, expected_min(数字)=最小值, expected_max(数字)=最大值。出参: 文本。")
+def qa_value_range(table: str, column: str, expected_min: float, expected_max: float):
     try:
 
         df = query(f"""
@@ -97,8 +97,8 @@ def qa_value_range(table, column, expected_min, expected_max):
         return f"[qa_value_range]检查失败: {str(e)}"
 
 
-@tool(description="功能: 检查主键唯一性。入参: table=表名, pk_col=主键列。出参: 文本(总行数/唯一数/重复数/评级)。")
-def qa_uniqueness(table, pk_col):
+@tool(description="功能: 检查主键唯一性。入参: table(字符串)=表名, pk_col(字符串)=主键列。出参: 文本。")
+def qa_uniqueness(table: str, pk_col: str):
     try:
 
         df = query(f"""
@@ -125,8 +125,8 @@ def qa_uniqueness(table, pk_col):
         return f"[qa_uniqueness]检查失败: {str(e)}"
 
 
-@tool(description="功能: ETL层间行数对账。入参: table_a=上游表, table_b=下游表。出参: 文本(上下游行数/保留率/评级)。")
-def qa_row_count(table_a, table_b):
+@tool(description="功能: ETL层间行数对账。入参: table_a(字符串)=上游表, table_b(字符串)=下游表。出参: 文本。")
+def qa_row_count(table_a: str, table_b: str):
     try:
 
         df_a = query(f"SELECT COUNT(*) AS cnt FROM {table_a}")
@@ -151,8 +151,8 @@ def qa_row_count(table_a, table_b):
         return f"[qa_row_count]检查失败: {str(e)}"
 
 
-@tool(description="功能: 分类分布统计。入参: table=表名, column=分组列。出参: CSV(各值计数/占比)。")
-def qa_distribution(table, column):
+@tool(description="功能: 分类分布统计。入参: table(字符串)=表名, column(字符串)=分组列。出参: CSV。")
+def qa_distribution(table: str, column: str):
     try:
 
         df = query(f"""
@@ -172,8 +172,8 @@ def qa_distribution(table, column):
         return f"[qa_distribution]检查失败: {str(e)}"
 
 
-@tool(description="功能: 异常钻取定位根因。入参: table=表名, column=分组列, condition=WHERE条件(可选), top_n=条数。出参: CSV。")
-def qa_explore(table, column, condition = "", top_n = 10):
+@tool(description="功能: 异常钻取定位根因。入参: table(字符串)=表名, column(字符串)=分组列, condition(字符串,可选)=WHERE条件, top_n(整数,可选)=条数。出参: CSV。")
+def qa_explore(table: str, column: str, condition: str = "", top_n: int = 10):
 
     group_clause = f"GROUP BY {column} ORDER BY cnt DESC LIMIT {top_n}"
     where = ""

@@ -26,13 +26,22 @@ class ReactAgent():
         #流式输出，字典里关闭行程规划信号
         for chunk in self.agent.stream(input_dict, stream_mode="values", config=config, context={"itinerary": False}):
 
-            #只输出 AI 的文本，跳过工具返回值
+            # 跳过工具返回值（ToolMessage），只处理 AI 消息
             last_msg = chunk["messages"][-1]
             if not isinstance(last_msg, AIMessage):
                 continue
-            content = last_msg.content
 
-            #根据消息内容类型输出(字符串→列表(字典or其他))
+            # 有工具调用 → 显示调了哪些工具
+            if hasattr(last_msg, "tool_calls") and last_msg.tool_calls:
+                tc = last_msg.tool_calls
+                tool_names = [t.get("name", "") for t in tc]
+                yield f"\n🔧 调用: {', '.join(tool_names)}\n"
+
+            # 显示 AI 的思考文本
+            content = last_msg.content
+            if not content:
+                continue
+
             if isinstance(content, str):
                 text = content
 

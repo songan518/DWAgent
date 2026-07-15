@@ -1,24 +1,27 @@
+import os
 from abc import ABC, abstractmethod
-from typing import Optional
 from langchain_community.embeddings import DashScopeEmbeddings
-from langchain_core.embeddings import Embeddings
-from langchain_community.chat_models.tongyi import BaseChatModel, ChatTongyi
+from langchain_openai import ChatOpenAI
 from utils.config_handler import agent_conf, chroma_conf
 
 
 class BaseModelFactory(ABC):
     @abstractmethod
-    def generator(self) -> Optional[Embeddings | BaseChatModel]:
+    def generator(self):
         pass
 
 
 class ChatModelFactory(BaseModelFactory):
-    def generator(self) -> Optional[BaseChatModel | Embeddings]:
-        return ChatTongyi(model=agent_conf['chat_model'])
+    def generator(self):
+        return ChatOpenAI(
+            model=agent_conf["chat_model"],
+            api_key=os.getenv("DASHSCOPE_API_KEY"),
+            base_url=agent_conf["base_url"]
+        )
 
 
 class EmbeddingsFactory(BaseModelFactory):
-    def generator(self) -> Optional[Embeddings | BaseChatModel]:
+    def generator(self):
         return DashScopeEmbeddings(model=chroma_conf["embedding_model"])
 
 
