@@ -95,6 +95,34 @@ streamlit run app.py
 
 ---
 
+## RAG 知识库
+
+`schema_lookup` 工具背后是一套完整的检索增强生成（RAG）系统，让 Agent 按需获取表结构、字段含义、SQL 陷阱，而不是把所有知识塞进 prompt。
+
+### 架构
+
+```
+schema_docs/ (4层数仓文档: ODS/DWD/DWS/ADS)
+  │
+  ▼ TextLoader + RecursiveCharacterTextSplitter (chunk=500, overlap=50)
+  │
+  ▼ DashScopeEmbeddings → ChromaDB (持久化)
+  │
+  ▼ VectorStore.get_retriever() (retrieval_k=5)
+  │
+  ▼ RagSummarizeService (LLM 基于检索结果生成回答)
+  │
+  ▼ schema_lookup 工具 → 返回给 Agent
+```
+
+### 特性
+- **MD5 增量更新**: 文件内容未变则跳过，避免重复嵌入
+- **死文件清理**: 自动对比 ChromaDB 元数据与磁盘文件，清理已删除文档
+- **按源删除**: `delete_by_source()` 支持精确删除指定文件的嵌入向量
+- **结构化文档**: 每个知识条目标注 ⚠️ SQL陷阱、🔗 关联关系、📝 示例查询
+
+---
+
 ## 数仓分层
 
 | 层 | 表数 | 说明 |
