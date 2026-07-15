@@ -1,12 +1,11 @@
-# 数据质量检查工具
+# 数据质量检查工具（仅数据质量检查场景使用）
 from langchain_core.tools import tool
 from common.hive_connector import query
 from utils.logger_handler import logger
 
 
-@tool(description="检查指定表的指定字段空值率。返回总行数、空值数、空值率%及评级(PASS/WARN/FAIL)。"
-      "阈值: <2%=PASS, 2%~5%=WARN, >5%=FAIL")
-def check_null_rate(table, column):
+@tool(description="功能: 检查字段空值率。入参: table=表名, column=列名。出参: 文本(总行数/空值数/空值率/评级)。")
+def qa_null_rate(table, column):
     try:
 
         df = query(f"""
@@ -31,14 +30,11 @@ def check_null_rate(table, column):
         return f"{table}.{column}: 总{total}行, 空{nulls}行, 空值率{rate:.2f}% [{level}]"
 
     except Exception as e:
-        return f"[check_null_rate]检查失败: {str(e)[:200]}"
+        return f"[qa_null_rate]检查失败: {str(e)}"
 
 
-@tool(description="检查引用完整性：子表的外键是否都能在父表中找到。"
-      "子表的外键在父表中找不到即为孤立记录。孤立占比<5%=PASS, >=5%=FAIL。"
-      "如: parent_table=dwd.dwd_poi_info, parent_key=poi_id, "
-      "child_table=dwd.dwd_user_travel_sequence_info, child_key=poi_id")
-def check_referential(parent_table, parent_key, child_table, child_key):
+@tool(description="功能: 检查外键引用完整性。入参: parent_table=父表, parent_key=父键, child_table=子表, child_key=外键。出参: 文本(孤儿数/占比/评级)。")
+def qa_referential(parent_table, parent_key, child_table, child_key):
     try:
 
         df = query(f"""
@@ -66,13 +62,11 @@ def check_referential(parent_table, parent_key, child_table, child_key):
                 f"孤立{orphans}/{total} ({rate:.2f}%) [{level}]")
 
     except Exception as e:
-        return f"[check_referential]检查失败: {str(e)[:200]}"
+        return f"[qa_referential]检查失败: {str(e)}"
 
 
-@tool(description="检查数值列的值域是否在预期范围内。统计超出范围的行数及占比。"
-      "参数: table=表名, column=列名, expected_min=最小值, expected_max=最大值。"
-      "阈值: <1%=PASS, 1%~5%=WARN, >5%=FAIL")
-def check_value_range(table, column, expected_min, expected_max):
+@tool(description="功能: 检查数值列值域范围。入参: table=表名, column=列名, expected_min=最小值, expected_max=最大值。出参: 文本(异常数/占比/评级)。")
+def qa_value_range(table, column, expected_min, expected_max):
     try:
 
         df = query(f"""
@@ -100,13 +94,11 @@ def check_value_range(table, column, expected_min, expected_max):
                 f"异常{outliers}/{total}行 ({rate:.2f}%) [{level}]")
 
     except Exception as e:
-        return f"[check_value_range]检查失败: {str(e)[:200]}"
+        return f"[qa_value_range]检查失败: {str(e)}"
 
 
-@tool(description="检查主键唯一性，查找重复值。"
-      "参数: table=表名, pk_col=主键列名。"
-      "返回: 总行数、重复数、重复率。有重复=FAIL")
-def check_uniqueness(table, pk_col):
+@tool(description="功能: 检查主键唯一性。入参: table=表名, pk_col=主键列。出参: 文本(总行数/唯一数/重复数/评级)。")
+def qa_uniqueness(table, pk_col):
     try:
 
         df = query(f"""
@@ -130,13 +122,11 @@ def check_uniqueness(table, pk_col):
         return f"{table}.{pk_col}: 总{total}行, 唯一{unique_cnt}个, 重复{duplicates}个 ({rate:.2f}%) [{level}]"
 
     except Exception as e:
-        return f"[check_uniqueness]检查失败: {str(e)[:200]}"
+        return f"[qa_uniqueness]检查失败: {str(e)}"
 
 
-@tool(description="行数对账：对比两张表的行数，检查 ETL 层间流转是否有数据丢失。"
-      "参数: table_a=上游表, table_b=下游表。"
-      "下游行数<上游的90%=FAIL, 90%~100%=WARN, >=100%=PASS")
-def check_row_count(table_a, table_b):
+@tool(description="功能: ETL层间行数对账。入参: table_a=上游表, table_b=下游表。出参: 文本(上下游行数/保留率/评级)。")
+def qa_row_count(table_a, table_b):
     try:
 
         df_a = query(f"SELECT COUNT(*) AS cnt FROM {table_a}")
@@ -158,12 +148,11 @@ def check_row_count(table_a, table_b):
         return f"{table_a}->{table_b}: 上游{cnt_a}行, 下游{cnt_b}行, 保留率{rate:.1f}% [{level}]"
 
     except Exception as e:
-        return f"[check_row_count]检查失败: {str(e)[:200]}"
+        return f"[qa_row_count]检查失败: {str(e)}"
 
 
-@tool(description="分类分布检查：对指定列分组统计，查看分布的合理性。"
-      "参数: table=表名, column=分组列。返回各值的数量和占比")
-def check_distribution(table, column):
+@tool(description="功能: 分类分布统计。入参: table=表名, column=分组列。出参: CSV(各值计数/占比)。")
+def qa_distribution(table, column):
     try:
 
         df = query(f"""
@@ -180,14 +169,11 @@ def check_distribution(table, column):
         return df.to_csv(index=False)
 
     except Exception as e:
-        return f"[check_distribution]检查失败: {str(e)[:200]}"
+        return f"[qa_distribution]检查失败: {str(e)}"
 
 
-@tool(description="深入探查异常数据。按指定列分组统计，看异常集中在哪些值上。"
-      "如发现空值率高→探查哪些城市的空值最多；"
-      "如发现增长率异常→探查哪些 POI 的增长率最高。"
-      "参数: table=表名, column=分组列, condition=过滤条件(SQL WHERE子句), top_n=返回条数")
-def explore_anomaly(table, column, condition = "", top_n = 10):
+@tool(description="功能: 异常钻取定位根因。入参: table=表名, column=分组列, condition=WHERE条件(可选), top_n=条数。出参: CSV。")
+def qa_explore(table, column, condition = "", top_n = 10):
 
     group_clause = f"GROUP BY {column} ORDER BY cnt DESC LIMIT {top_n}"
     where = ""
@@ -204,9 +190,9 @@ def explore_anomaly(table, column, condition = "", top_n = 10):
         return df.to_csv(index=False)
 
     except Exception as e:
-        return f"[explore_anomaly]探查失败: {str(e)[:200]}"
+        return f"[qa_explore]探查失败: {str(e)}"
 
 
-QUALITY_TOOLS = [check_null_rate, check_referential, check_value_range,
-                 check_uniqueness, check_row_count, check_distribution,
-                 explore_anomaly]
+QUALITY_TOOLS = [qa_null_rate, qa_referential, qa_value_range,
+                 qa_uniqueness, qa_row_count, qa_distribution,
+                 qa_explore]

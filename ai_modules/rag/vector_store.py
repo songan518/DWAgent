@@ -43,7 +43,7 @@ class VectorStore:
         )
 
 
-    #功能：删去Chroma对应source的所有 chunk
+    #功能：删去Chroma对应source的所有chunk
     def delete_by_source(self, source):
         #寻找给定source的id
         ids = self.chroma.get(where={"source": source})["ids"]

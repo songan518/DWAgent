@@ -1,4 +1,6 @@
 from langchain.agents import create_agent
+from langgraph.checkpoint.memory import MemorySaver
+from langchain_core.messages import AIMessage
 from model.factory import chat_model
 from utils.prompt_loader import load_system_prompt
 from agent.tools.agent_tools import AGENT_TOOLS
@@ -11,22 +13,24 @@ class ReactAgent():
             model=chat_model,
             system_prompt=load_system_prompt(),
             tools=[*AGENT_TOOLS, *QUALITY_TOOLS],
-            middleware=[monitor_tool, log_before_model, mode_switch]
+            middleware=[monitor_tool, log_before_model, mode_switch],
+            checkpointer=MemorySaver()
         )
 
     #流式输出
-    def execute_stream(self, query):
-        input_dict = {
-            "messages":[
-                {"role":"user", "content":query}
-            ]
-        }
+    def execute_stream(self, query, thread_id="default"):
+        input_dict = {"messages": [{"role": "user", "content": query}]}
+
+        config = {"configurable": {"thread_id": thread_id}}
 
         #流式输出，字典里关闭行程规划信号
-        for chunk in self.agent.stream(input_dict, stream_mode="values", context={"itinerary": False}):
+        for chunk in self.agent.stream(input_dict, stream_mode="values", config=config, context={"itinerary": False}):
 
-            #获得最新一条消息的内容
-            content = chunk["messages"][-1].get("content")
+            #只输出 AI 的文本，跳过工具返回值
+            last_msg = chunk["messages"][-1]
+            if not isinstance(last_msg, AIMessage):
+                continue
+            content = last_msg.content
 
             #根据消息内容类型输出(字符串→列表(字典or其他))
             if isinstance(content, str):
@@ -50,5 +54,5 @@ class ReactAgent():
 
 if __name__ == '__main__':
     agent = ReactAgent()
-    for chunk in agent.execute_stream("帮我查一下2021年Q3热度上升最快的5个景点"):
+    for chunk in agent.execute_stream("帮我查一下2021年Q3热度上升最快的5个景点", thread_id="test"):
         print(chunk, end="", flush=True)

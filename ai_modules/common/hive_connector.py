@@ -1,14 +1,13 @@
 """Hive 连接器 — 复用 PySpark Session（宿主机）或 docker exec（容器内），避开 Windows SASL 问题"""
-import os
 import subprocess
 import base64
 import io
 import pandas as pd
 
-_HOST_SPARK = None
+HOST_SPARK = None
 
 
-def _resolve_namenode():
+def resolve_namenode():
     """检查宿主机能否解析 namenode"""
     import socket
     try:
@@ -18,12 +17,12 @@ def _resolve_namenode():
         return False
 
 
-def _get_or_create_spark():
+def get_or_create_spark():
     """复用 PySpark Session（宿主机模式，需要 namenode 可解析）"""
     global _HOST_SPARK
     if _HOST_SPARK is not None:
         try:
-            _HOST_SPARK.sparkContext
+            HOST_SPARK.sparkContext
             return _HOST_SPARK
         except Exception:
             _HOST_SPARK = None
@@ -44,8 +43,8 @@ def _get_or_create_spark():
 
 def query(sql: str) -> pd.DataFrame:
     """执行 Hive 查询，返回 Pandas DataFrame"""
-    if _resolve_namenode():
-        return _get_or_create_spark().sql(sql).toPandas()
+    if resolve_namenode():
+        return get_or_create_spark().sql(sql).toPandas()
     else:
         return _query_via_docker(sql)
 
@@ -110,7 +109,7 @@ def stop_spark():
 
 
 if __name__ == "__main__":
-    print(f"namenode resolvable: {_resolve_namenode()}")
+    print(f"namenode resolvable: {resolve_namenode()}")
     t0 = __import__("time").time()
     df = query("SELECT COUNT(*) AS cnt FROM ads.ads_user_portrait")
     print(f"Query 1: {df['cnt'].values[0]} rows in {__import__('time').time()-t0:.1f}s")

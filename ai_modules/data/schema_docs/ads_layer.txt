@@ -10,17 +10,17 @@ ADS 层直接面向应用场景，数据已预先聚合和排名。
 ## ads.ads_user_portrait（游记画像表）
 
 字段:
-- blog_id: STRING, 游记 ID（画像对象）
-- total_trips: INT, 总旅行次数
-- total_spots: INT, 总访问景点数
-- favorite_city: ARRAY<STRING>, 最常访问城市（按访问次数排序，top-N）
+- blog_id: STRING, 游记 ID（画像对象，非用户 ID）
+- total_trips: BIGINT, 总旅行次数
+- total_spots: BIGINT, 总访问景点数
+- favorite_city: ARRAY<STRING>, 最常访问城市（按访问次数排序）
 - favorite_category: ARRAY<STRING>, 偏好景点类型
 - favorite_partner: ARRAY<STRING>, 偏好出游同伴
 
 ⚠️ ARRAY 类型不能直接 WHERE favorite_category = '文化场馆'
    需要用 array_contains(favorite_category, '文化场馆')
    或 explode(favorite_category) 展开为多行后再过滤
-⚠️ explode() 需要子查询: SELECT ... FROM (SELECT explode(favorite_category) AS cat FROM ads.ads_user_portrait) t WHERE ...
+⚠️ blog_id 是游记 ID，不是用户 ID
 
 📝 统计偏好分布:
   SELECT cat, COUNT(*) AS cnt
@@ -36,12 +36,12 @@ ADS 层直接面向应用场景，数据已预先聚合和排名。
 - poi_id: STRING, 景点 ID
 - name: STRING, 景点名称
 - city: STRING, 所在城市
-- category: STRING, 景点分类（7 种有效分类）
+- category: STRING, 景点分类
 - visit_total_cnt: BIGINT, 季度访问总人次
 - top_partner: ARRAY<STRING>, 主要出游同伴类型
 - rank: INT, 当季排名（1-50）
-- is_hot_rising: STRING, 是否为热度上升景点（>0.3 为"是"）
-- visit_cnt_growth_rate: DOUBLE, 环比增长率（可能为负或 0）
+- is_hot_rising: STRING, 是否为热度上升景点
+- visit_cnt_growth_rate: DOUBLE, 环比增长率
 
 ⚠️ 仅覆盖 2021 年 Q1-Q4
 ⚠️ rank 是每季度独立排名，跨季度对比需要按 name 关联
@@ -52,12 +52,6 @@ ADS 层直接面向应用场景，数据已预先聚合和排名。
   FROM ads.ads_top50_attractions_last_year
   WHERE year_quarter='2021Q3' AND is_hot_rising='是'
   ORDER BY visit_cnt_growth_rate DESC LIMIT 5
-
-📝 某城市上榜数量:
-  SELECT city, COUNT(*) AS attraction_cnt
-  FROM ads.ads_top50_attractions_last_year
-  WHERE year_quarter='2021Q3'
-  GROUP BY city ORDER BY attraction_cnt DESC
 
 📝 跨季度追踪景点排名:
   SELECT a.name, a.rank AS Q3_rank, b.rank AS Q2_rank, (b.rank - a.rank) AS rank_change
@@ -72,7 +66,7 @@ ADS 层直接面向应用场景，数据已预先聚合和排名。
 
 字段:
 - year_quarter: STRING, 年份季度（如 "2021Q1"）
-- city: STRING, 城市名（不带"市"后缀）
+- city: STRING, 城市名（含"市"后缀，如"北京市"）
 - visit_trip_cnt: BIGINT, 季度游记总数
 - unique_attraction_cnt: BIGINT, 涉及的唯一景点数
 - top_partner: ARRAY<STRING>, 主要出游同伴类型
@@ -108,4 +102,4 @@ ADS 层直接面向应用场景，数据已预先聚合和排名。
 📝 查询优先级: ADS > DWS > DWD > ODS（应用层有现成的尽量先用）
 📝 时间范围: 2011-2021，但 ADS 层仅 2021 年 Q1-Q4
 📝 中文字段名在 SQL 中必须用单引号包裹
-📝 城市名在 DWD 及以上层不带"市"后缀
+📝 城市名在所有层均含"市"后缀，如"北京市"而非"北京"

@@ -6,3 +6,6 @@ __pycache__/
 faiss_index/
 poi_index/
 data/
+ai_modules/rag/chroma_db/
+ai_modules/rag/md5.txt
+ai_modules/chat_history/

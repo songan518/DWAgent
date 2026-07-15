@@ -2,7 +2,7 @@
 
 ## 概述
 ODS 层直接加载 CSV 原始数据，保持与源文件一致的格式。数据未经清洗，存在空值和异常值。
-外部表，textfile 格式，位于 HDFS。
+外部表，位于 HDFS。
 
 ---
 
@@ -14,14 +14,20 @@ ODS 层直接加载 CSV 原始数据，保持与源文件一致的格式。数�
 - name_en: STRING, 景点英文名
 - city_zh: STRING, 城市中文名（含"市"后缀，如"北京市"）
 - city_en: STRING, 城市英文名
+- latitude: STRING, 纬度（GCJ-02 坐标系，CSV 原始值）
+- longitude: STRING, 经度（GCJ-02 坐标系，CSV 原始值）
 - label_zh: STRING, 标签中文（分号分隔，如"历史;文化"）
 - label_en: STRING, 标签英文
-- lat: DOUBLE, 纬度（GCJ-02 坐标系）
-- lng: DOUBLE, 经度（GCJ-02 坐标系）
 
 ⚠️ ODS 层不建议直接查询，推荐使用 DWD 层（已清洗分类）
-⚠️ 城市名带"市"后缀，与 DWD/DWS 层的 city 字段格式不同
+⚠️ 所有层城市名均含"市"/"特别行政区"等后缀（如"北京市"、"香港特别行政区"），ODS 用 city_zh 列名，DWD 及以上用 city
+⚠️ 城市名不建议精确匹配，用 LIKE 模糊搜：WHERE city LIKE '%香港%' 而不是 WHERE city='香港特别行政区'
+⚠️ 同理 WHERE city LIKE '%北京%' 比 WHERE city='北京市' 更通用
+⚠️ latitude/longitude 是 STRING 类型，DWD 层已转为 DOUBLE
 ⚠️ 约 23,737 条记录
+
+📝 查看所有 ODS 表: SHOW TABLES IN ods
+📝 查询示例: SELECT poi_id, name_zh, label_zh FROM ods.ods_poi_dim WHERE city_zh LIKE '%北京%'
 
 ---
 
@@ -29,15 +35,15 @@ ODS 层直接加载 CSV 原始数据，保持与源文件一致的格式。数�
 
 字段:
 - blog_id: STRING, 游记 ID（非用户 ID！一个游记=一次旅行）
-- retrieval_date: STRING, 检索日期（格式: YYYY-MM-DD）
-- departure_date: STRING, 出发日期（格式不统一，可能含"年""月""日"等中文）
+- retrieval_date: STRING, 检索日期
+- departure_date: STRING, 出发日期（格式不统一，含中文）
 - travel_partners: STRING, 出游同伴（英文: Solo/Friend(s)/Family member(s)）
-- visit_sequence: STRING, 访问序列（分号分隔的 POI ID 列表，如"poi_001;poi_002;poi_003"）
+- visit_sequence: STRING, 访问序列（分号分隔的 POI ID 列表，如"poi_001;poi_002"）
 
 ⚠️ 约 68,532 条记录
-⚠️ departure_date 格式不统一，DWD 层已标准化为 YYYY-MM-DD
+⚠️ departure_date 格式不统一，DWD 层已标准化
 ⚠️ visit_sequence 是分号分隔字符串，DWD 层已 explode 为多行
-⚠️ blog_id 是游记 ID，不是用户 ID！一个游记代表一次旅行
+⚠️ blog_id 是游记 ID，不是用户 ID
 ⚠️ ODS 层有中文分隔符和空值，不建议直接查询，优先使用 DWD 层
 
 📝 查看所有 ODS 表: SHOW TABLES IN ods

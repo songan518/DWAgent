@@ -2,7 +2,6 @@ embedding_model: text-embedding-v1
 
 md5_hex_store: rag/md5.txt
 schema_docs_store: data/schema_docs
-knowledge_store: data/knowledge_docs
 
 collection_name: dw_schema
 persist_directory: rag/chroma_db

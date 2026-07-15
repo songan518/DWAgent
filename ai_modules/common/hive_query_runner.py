@@ -1,6 +1,5 @@
 """Hive 查询脚本 — 部署在 Spark 容器内，复用 SparkSession"""
 import sys
-import os
 from pyspark.sql import SparkSession
 
 # 复用 SparkSession（通过环境变量标记）

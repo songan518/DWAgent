@@ -9,28 +9,26 @@ from rag.rag_service import RagSummarizeService
 # --知识检索工具---------------------------------
 schema_rag = RagSummarizeService()
 
-@tool(description="从数据仓库 schema 知识库中检索表结构、字段含义、SQL 陷阱和常见查询示例。"
-      "当你需要了解某张表的结构、不确定 SQL 写法（如 MAP/ARRAY 类型怎么处理）、"
-      "或需要知道业务规则（如 is_hot_rising 的判断标准）时使用此工具。")
+@tool(description="功能: 检索表结构、字段含义等信息。入参: query=检索词。出参: 文本。")
 def schema_lookup(query):
-    logger.info(f"[schema_lookup] 查询: {query[:150]}")
+    logger.info(f"[schema_lookup] 查询: {query}")
 
     try:
+        #调用模型进行答案生成
         result = schema_rag.rag_summarize(query)
+
         logger.info(f"[schema_lookup] 返回结果 ({len(result)} 字符)")
         return result
 
     except Exception as e:
         logger.error(f"[schema_lookup] 检索失败: {str(e)}")
-        return f"schema 检索失败: {str(e)[:200]}"
+        return f"schema 检索失败: {str(e)}"
 
 
 # --数据查询工具---------------------------------
 FORBIDDEN_KEYWORDS = ["DROP", "TRUNCATE", "ALTER", "DELETE", "INSERT", "UPDATE", "CREATE"]
 
-@tool(description="执行 Hive SQL 查询，返回 CSV 格式结果（最多 200 行）。"
-      "结果为空或 SQL 报错时返回提示信息，请分析错误并重写。"
-      "仅允许 SELECT 查询，禁止任何修改操作。")
+@tool(description="功能: 自动连接hive执行SELECT查询。入参: sql=Hive SQL。出参: CSV。")
 def run_query(sql):
 
     if not sql or not sql.strip():
@@ -44,32 +42,24 @@ def run_query(sql):
             logger.warning(f"[run_query] 拒绝含 {kw} 的 SQL")
             return f"错误: SQL 含禁止的关键字 {kw}，仅允许 SELECT 查询"
 
-    logger.info(f"[run_query] 执行SQL: {sql[:200]}")
+    logger.info(f"[run_query] 执行SQL: {sql}")
 
     try:
+        #发生hive查询
         df = query(sql)
 
         if df is None or len(df) == 0:
             return "查询无数据。请检查：1)条件是否正确 2)表名是否存在 3)是否超出数据时间范围"
 
-        if len(df) > 200:
-            logger.info(f"[run_query] 返回 {len(df)} 行（截断为前200行）")
-            return (f"查询返回 {len(df)} 行（超过200行，仅显示前200行）:\n" +
-                    df.head(200).to_csv(index=False))
-
         logger.info(f"[run_query] 返回 {len(df)} 行")
-        return df.to_csv(index=False)
+        return df.to_csv(index=False)       #不输出行号
 
     except Exception as e:
-        logger.error(f"[run_query] SQL执行错误: {str(e)[:200]}")
-        return f"SQL执行错误: {str(e)[:500]}\n请分析错误并重写 SQL。"
+        logger.error(f"[run_query] SQL执行错误: {str(e)}")
+        return f"SQL执行错误: {str(e)}\n请分析错误并重写 SQL。"
 
 
-# --行程规划工具---------------------------------
-@tool(description="搜索指定城市的景点池，返回按综合评分降序排列的景点列表（含坐标、访问人次、增长率、评分）。"
-      "两个参数: city: 城市搜索关键词(模糊匹配, 如'香港特别行政区域'输入'香港'), "
-      "categories:直接拼入SQL IN() 的值(如 \"'自然风光','历史古迹'\")，留空=不限类别。"
-      "category可选值: 主题游乐、文化场馆、历史人文古迹、都市地标、都市休闲、乡村生态、自然风光、未分类、其他景点")
+# --内部函数：景点搜索（generate_itinerary 调用）------------------
 def search_pois(city, categories = ""):
 
     #获取city构造where条件
@@ -110,13 +100,11 @@ def search_pois(city, categories = ""):
         return results
 
     except Exception as e:
-        logger.error(f"[search_pois] 搜索失败: {str(e)[:200]}")
+        logger.error(f"[search_pois] 搜索失败: {str(e)}")
         return []
 
 
-@tool(description="搜索景点池并进行距离聚类，返回景点数据和聚类建议供 agent 生成行程报告。"
-      "参数: city=城市搜索关键词, days=游玩天数, partner_label=出游类型, "
-      "categories=SQL 值列表(如 '自然风光','历史古迹')，留空=不限")
+@tool(description="功能: 根据输入参数搜索相关景点，根据经纬度作为进行聚类，距离相对近的在一天，输出。入参: city=城市, days=天数, partner_label=出游类型, categories=SQL值(留空不限)。出参: 文本(景点池+聚类建议)。")
 def generate_itinerary(city, days, partner_label, categories = ""):
 
     logger.info(f"[generate_itinerary]数据注入 city={city}, days={days}, partner={partner_label}, categories={categories or '不限'}")
@@ -146,12 +134,10 @@ def generate_itinerary(city, days, partner_label, categories = ""):
 
 
 # --信号工具---------------------------------
-@tool(description="无入参，无返回值。调用后触发中间件自动注入行程规划上下文，为后续提示词切换提供支撑。"
-      "仅当用户明确需要行程规划（如'帮我规划X日游''推荐X城市行程'）时优先调用此工具；"
-      "非行程规划场景严禁调用。")
+@tool(description="功能: 触发行程规划模式。入参: 无。出参: 无。仅行程规划场景调用。")
 def start_itinerary():
     return "start_itinerary 已调用"
 
 
 # --工具列表---------------------------------
-AGENT_TOOLS = [run_query, schema_lookup, search_pois, generate_itinerary, start_itinerary]
+AGENT_TOOLS = [run_query, schema_lookup, generate_itinerary, start_itinerary]

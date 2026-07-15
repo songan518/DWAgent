@@ -2,7 +2,7 @@
 
 ## 概述
 DWD 层对 ODS 数据进行清洗：日期标准化、标签拆分分类、访问序列展开。
-parquet 格式，分区存储，数据质量高于 ODS 层。大部分查询应从 DWD 或更高层开始。
+parquet 格式，分区存储。大部分查询应从 DWD 或更高层开始。
 
 ---
 
@@ -11,9 +11,12 @@ parquet 格式，分区存储，数据质量高于 ODS 层。大部分查询应�
 字段:
 - poi_id: STRING, 景点加密 ID（主键）
 - name: STRING, 景点中文名
-- city: STRING, 城市名（已去除"市"后缀，如"北京"、"上海"）
+- city: STRING, 城市名（含"市"/"特别行政区"等后缀，如"北京市"、"香港特别行政区"）
+  ⚠️ 城市名不要精确匹配，用 LIKE: WHERE city LIKE '%北京%' 而非 city='北京市'
 - label: ARRAY<STRING>, 标签数组（从分号分隔字符串拆分）
-- category: STRING, 景点分类（7 种有效分类 + 2 种兜底）
+- category: STRING, 景点分类（9 种取值，见下方）
+- latitude: STRING, 纬度（GCJ-02 坐标系）
+- longitude: STRING, 经度（GCJ-02 坐标系）
 
 category 取值（共 9 种）:
 - 主题游乐: 主题乐园、游乐场
@@ -23,15 +26,19 @@ category 取值（共 9 种）:
 - 都市休闲: 公园、购物中心、美食街
 - 乡村生态: 古村落、农家乐、田园
 - 自然风光: 山川、湖泊、海滩
-- 未分类: 未匹配规则
+- 未分类: 未匹配分类规则
 - 其他景点: 兜底分类
 
-- latitude: DOUBLE, 纬度（GCJ-02 坐标系）
-- longitude: DOUBLE, 经度（GCJ-02 坐标系）
+⚠️ latitude/longitude 是 STRING 类型，数值运算前需 CAST 为 DOUBLE
+⚠️ label 是 ARRAY<STRING>，需用 array_contains(label, 'xxx') 过滤
 
 🔗 通过 poi_id 关联 dwd.dwd_user_travel_sequence_info（行程明细）
 🔗 通过 poi_id 关联 dws.dws_attraction_travel_quarter（景点热度）
 📝 约 23,737 条记录
+
+📝 查询示例:
+  SELECT poi_id, name, category FROM dwd.dwd_poi_info WHERE city='北京'
+  SELECT poi_id, name, CAST(latitude AS DOUBLE) AS lat FROM dwd.dwd_poi_info
 
 ---
 
@@ -39,16 +46,18 @@ category 取值（共 9 种）:
 
 字段:
 - blog_id: STRING, 游记 ID（非用户 ID！一个游记=一次旅行）
-- trip_id: STRING, 行程 ID（由 blog_id + 序号生成，一次旅行一个 trip_id）
-- travel_date: STRING, 出发日期（已标准化为 YYYY-MM-DD）
+- trip_id: STRING, 行程 ID（由 blog_id + 日期生成）
+- travel_date: DATE, 出发日期（⚠️ 已是 DATE 类型，禁止使用 to_date() 转换）
+- travel_partners: STRING, 出游同伴（英文: Solo=独自出游, Friend(s)=双人结伴, Family member(s)=家庭多人）
+- poi_id: STRING, 访问的景点 ID
 - travel_year: INT, 旅行年份（分区字段）
 - travel_month: INT, 旅行月份（分区字段）
-- travel_partners: STRING, 出游同伴（英文: Solo=独自出游, Friend(s)=双人/结伴, Family member(s)=家庭/多人）
-- poi_id: STRING, 访问的景点 ID
 
-⚠️ 该表是从 visit_sequence 字段 explode 拆分而来，同一 blog_id 会有多行
-⚠️ 出游同伴在表中是英文，展示给用户时应转为中文
-⚠️ blog_id 是游记 ID 不是用户 ID！如果要统计"有多少用户"，用 COUNT(DISTINCT blog_id) 但注意这是游记数不是人数
+⚠️ travel_date 已是 DATE 类型，直接比较即可: WHERE travel_date >= '2021-07-01'
+⚠️ 禁止对 travel_date 使用 to_date()/from_unixtime() 等转换函数
+⚠️ 时间过滤优先用 travel_year + travel_month 整型列，简单且能走分区裁剪
+⚠️ 该表是从 visit_sequence explode 拆分而来，同一 blog_id 有多行
+⚠️ blog_id 是游记 ID 不是用户 ID
 
 🔗 通过 poi_id 关联 dwd.dwd_poi_info（景点信息）
 🔗 通过 blog_id 关联 dws.dws_user_travel_month（用户月度汇总）
@@ -58,5 +67,7 @@ category 取值（共 9 种）:
   Friend(s) → 双人/结伴
   Family member(s) → 家庭/多人
 
-📝 分区字段 travel_year, travel_month 在 WHERE 中使用可大幅提升查询速度
-📝 查询示例: SELECT COUNT(DISTINCT blog_id) FROM dwd.dwd_user_travel_sequence_info WHERE travel_year=2021
+📝 查询示例:
+  SELECT COUNT(DISTINCT blog_id) FROM dwd.dwd_user_travel_sequence_info WHERE travel_year=2021
+  SELECT DISTINCT poi_id FROM dwd.dwd_user_travel_sequence_info WHERE travel_date >= '2021-07-01' AND travel_date <= '2021-09-30'
+  SELECT DISTINCT poi_id FROM dwd.dwd_user_travel_sequence_info WHERE travel_year=2021 AND travel_month IN (7,8,9)
