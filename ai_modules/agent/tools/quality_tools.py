@@ -1,6 +1,6 @@
 # 数据质量检查工具（仅数据质量检查场景使用）
 from langchain_core.tools import tool
-from common.hive_connector import query
+from dataware.common.hive_connector import query
 from utils.logger_handler import logger
 
 

@@ -25,14 +25,3 @@ def get_spark():
         .getOrCreate()
     )
     return _SPARK
-
-
-if __name__ == "__main__":
-    sql = sys.argv[1]
-    spark = get_spark()
-    try:
-        df = spark.sql(sql).toPandas()
-        print(df.to_csv(index=False))
-    except Exception as e:
-        print(f"ERROR: {e}", file=sys.stderr)
-        sys.exit(1)

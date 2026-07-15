@@ -1,87 +1,119 @@
-# 旅游用户行为数仓 × AI 智能助手
+# 旅游数据仓库 · AI 智能助手
 
-基于 Docker Hadoop + PySpark + Hive 的四层离线数仓，结合 LangGraph ReAct Agent 实现自然语言查数和智能路线推荐。
+基于 **Docker + PySpark + Hive** 的四层离线数仓，结合 **LangChain ReAct Agent** 实现自然语言查询与智能行程推荐。
 
 ---
 
 ## 项目架构
 
 ```
-用户 (Gradio Web UI)
-  → Agent (LangGraph StateGraph + qwen3.7-max)
-      ├── run_query / describe_table / explore_table  ← 数据查询
-      ├── search_pois / generate_itinerary              ← 行程规划
-      └── run_quality_check (内部)                      ← 质量监控
-
-数据层: Docker (HDFS + YARN + Spark + Hive) / ODS → DWD → DWS → ADS
+Streamlit Web UI
+  │
+  ▼
+ReactAgent (LangChain create_agent + MemorySaver)
+  ├── schema_lookup     ← RAG 检索表结构/字段
+  ├── run_query         ← 自然语言 → Hive SQL
+  ├── generate_itinerary ← 景点搜索 + 距离聚类
+  └── start_itinerary   ← 行程规划模式切换
+  │
+  ▼
+docker exec → spark-master 容器 → Spark SQL → Hive (HDFS)
 ```
+
+---
 
 ## 目录结构
 
 ```
 travel_warehouse_project/
-├── ai_modules/
-│   ├── agent/               ← ReAct Agent + 5 工具
-│   │   ├── agent.py         ← 手动 StateGraph: plan→act→reflect→answer
-│   │   └── tools.py         ← 数据查询(3) + 行程规划(2)
-│   ├── quality/             ← 质量检查工具
-│   │   └── tools.py         ← 空值率/引用完整性/异常值检查
-│   ├── common/              ← 基础设施
-│   │   ├── llm_client.py    ← 通义千问 (DashScope)
-│   │   ├── hive_connector.py← Hive 查询 (Docker exec 模式)
-│   │   └── hive_query_runner.py ← 容器内 PySpark 执行器
-│   ├── app.py               ← Gradio Web UI
+├── ai_modules/                  # AI Agent
+│   ├── agent/                   # ReAct Agent + 工具 + 中间件
+│   │   ├── react_agent.py       # create_agent + MemorySaver 对话记忆
+│   │   └── tools/               # agent_tools (4) + quality_tools (7) + middleware
+│   ├── model/factory.py         # ChatOpenAI 工厂 (MaaS 兼容模式)
+│   ├── rag/                     # ChromaDB 向量库 + RAG 检索服务
+│   ├── prompts/                 # system/itinerary/query 提示词
+│   ├── data/schema_docs/        # 4层数仓知识文档
+│   ├── config/                  # agent/chroma/prompts 配置
+│   ├── utils/                   # 日志/配置加载/文件处理/路径工具
+│   ├── app.py                   # Streamlit 入口
 │   └── requirements.txt
-├── sql/                     ← Hive DDL (5层)
-├── etl/                     ← PySpark ETL 脚本 (9个)
-└── data/                    ← 原始 CSV
+│
+├── dataware/                    # 数据仓库
+│   ├── common/                  # hive_connector (docker exec) + query_runner
+│   ├── sql/                     # Hive DDL (5层建表)
+│   └── etl/                     # PySpark ETL (ODS→DWD→DWS→ADS)
+│
+└── README.md
 ```
+
+---
 
 ## 快速启动
 
 ```bash
+# 1. 启动 Docker 集群 (HDFS + Spark + Hive)
+docker-compose up -d
+
+# 2. 初始化数仓 (建表 + ETL)
+docker exec dw-spark-master spark-submit /path/etl/...
+
+# 3. 启动 AI Agent
 cd ai_modules
 pip install -r requirements.txt
-# 配置 .env: DASHSCOPE_API_KEY=your_key
-python app.py
-# 浏览器访问 http://localhost:7860
+streamlit run app.py
 ```
+
+环境变量: `DASHSCOPE_API_KEY` (阿里云百炼 API Key)
+
+---
 
 ## Agent 工具
 
+### 数据查询
 | 工具 | 功能 |
 |------|------|
-| `describe_table` | 查看表结构 |
-| `explore_table` | 快速探查表 (行数+示例) |
-| `run_query` | 执行 Hive SQL |
-| `search_pois` | 搜索景点池 (6:4 评分排序) |
-| `generate_itinerary` | 生成完整行程 (含距离聚类) |
+| `schema_lookup` | RAG 检索表结构、字段含义、SQL 陷阱 |
+| `run_query` | 自然语言 → Hive SELECT，含关键字安全检查 |
 
-## 技术栈
+### 行程规划
+| 工具 | 功能 |
+|------|------|
+| `generate_itinerary` | 景点搜索 + 评分排序 + 经纬度距离聚类 |
+| `start_itinerary` | 触发行程规划模式，动态切换 prompt |
 
-- **LLM**: 通义千问 qwen3.7-max (DashScope API)
-- **Agent**: LangGraph 手动 StateGraph + bind_tools
-- **数仓**: PySpark on Hive (Docker 单机), 4层架构
-- **UI**: Gradio 6.x ChatInterface
-- **向量库**: FAISS (构建一次, Agent 1 旧版使用)
+### 数据质量 (qa_ 前缀)
+| 工具 | 功能 |
+|------|------|
+| `qa_null_rate` | 字段空值率检查 |
+| `qa_referential` | 外键引用完整性 |
+| `qa_value_range` | 数值值域范围 |
+| `qa_uniqueness` | 主键唯一性 |
+| `qa_row_count` | ETL 层间行数对账 |
+| `qa_distribution` | 分类分布统计 |
+| `qa_explore` | 异常钻取定位根因 |
+
+---
 
 ## 数仓分层
 
 | 层 | 表数 | 说明 |
 |----|------|------|
-| ODS | 2 | 原始 CSV 直接映射 |
-| DWD | 2 | 清洗: 去空/标签拆分/景点分类/经纬度保留 |
-| DWS | 3 | 聚合: 用户月度/景点季度/城市季度 |
-| ADS | 3 | 应用: 游记画像/Top50景点/Top10城市 |
+| ODS | 2 | 原始 CSV 映射 (poi_dim / user_travel_sequence) |
+| DWD | 2 | 清洗: 去空、日期标准化、标签拆分分类、经纬度保留 |
+| DWS | 3 | 聚合: 用户月度 / 景点季度 / 城市季度 |
+| ADS | 3 | 应用: 游记画像 / Top50景点 / Top10城市 |
 
-## 开发历程
+---
 
-项目经过 5 个 step 和 7 个 fix round 迭代:
+## 技术栈
 
-1. **ETL 搭建** — CSV→HDFS→Hive DDL→PySpark 四层加工
-2. **3 Agent 原型** — FAISS RAG查数 + SQL路线推荐 + LangGraph质量监控
-3. **架构重整** — 定位为 2 Agent + 1 Tool, 引入 ReAct 循环
-4. **真正 Agent** — 手动 StateGraph 替代 create_react_agent, 加入反思和追问
-5. **Tool 合并** — 路线推荐降级为 Tool 归入 Agent, 单 Tab 界面
-
-详见 `.claude/plans/` 下的设计文档。
+| 类别 | 技术 |
+|------|------|
+| LLM | 通义千问 qwen3.7-max (阿里 MaaS, OpenAI 兼容协议) |
+| Agent | LangChain create_agent + MemorySaver 对话记忆 |
+| RAG | ChromaDB + LangChain Embeddings |
+| 数仓 | PySpark on Hive, 4层分层架构 |
+| 存储 | HDFS (Docker) + Hive Metastore |
+| UI | Streamlit 流式输出 |
+| 基础设施 | Docker (spark-master / namenode / hive-metastore) |

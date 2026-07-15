@@ -1,6 +1,6 @@
 # Agent 工具：数据查询 + 行程规划 + 知识检索 + 信号工具
 from langchain_core.tools import tool
-from common.hive_connector import query
+from dataware.common.hive_connector import query
 from utils.logger_handler import logger
 from agent.tools.itinerary_helpers import score_pois, cluster_pois
 from rag.rag_service import RagSummarizeService

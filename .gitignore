@@ -1,11 +1,27 @@
+# Python
 __pycache__/
 *.pyc
+
+# 密钥
 .env
+
+# 日志
+logs/
 *.log
-/tmp/
-faiss_index/
-poi_index/
-data/
+
+# ChromaDB 运行时
 ai_modules/rag/chroma_db/
 ai_modules/rag/md5.txt
-ai_modules/chat_history/
+
+# 测试 & 内部文档
+test/
+docs/
+
+# 原始数据
+dataware/data/
+
+# 本地用（非模块化ETL）
+dataware/etl/run_all_etl.py
+
+# 临时文件
+/tmp/
